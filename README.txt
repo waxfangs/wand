@@ -1,12 +1,17 @@
-WAND 0.1 - the reading test
-Can the Brick Pro hear the barcode scanner, and keep what it scans?
+BARCODE VAULT 0.2 (the WAND app)
+Scan things with a USB scanner and the Brick Pro keeps them. Works with striped barcodes, and with
+QR codes if the scanner can read those.
 
-  1. Copy the Apps folder onto the Brick's SD card.
-  2. Plug the scanner into the back port, through the USB-C dongle. Open Wand.
-  3. Scan things. Each code shows up big, with "saved as number ..." under it.
+  Copy the Apps folder onto the Brick's SD card, over the old one. What you've scanned stays.
+  Plug the scanner into the back port through the USB-C dongle, and open Barcode Vault.
+  Scan any time, on any screen.
 
-  Y           what's plugged in
+  The vault   up/down choose   L1/R1 a page   A open   X twice wipe   Y what's plugged in
+  One code    left/right the next one   A show its stripes big, to scan off the screen   B back
   MENU twice  leave
 
-Every scan is in Apps/WAND/scans.txt. Putting a newer Wand on the card doesn't touch it.
-If something's wrong: a photo of the screen, or wand-log.txt and launch-log.txt from Apps/WAND.
+  The sigil   every code draws its own, and always the same one.
+  The place   is where the product's number was registered, not always where it was made.
+
+Everything is in Apps/WAND/scans.txt. Wiped ones move to wiped.txt, nothing is erased for good.
+Links are only kept, never opened. If something's wrong: wand-log.txt and launch-log.txt.

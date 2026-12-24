@@ -16,5 +16,5 @@ void g_line(float x0, float y0, float x1, float y1, float w, uint32_t c, float a
 int  g_text(int x, int y, int font, uint32_t c, float a, const char *s);   /* y: the top. Returns the width */
 int  g_text_w(int font, const char *s);
 int  g_text_h(int font);
-enum { T_HUGE, T_BIG, T_MID, T_SMALL };
+enum { T_BIG, T_MID, T_SMALL };
 #endif

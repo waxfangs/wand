@@ -3,7 +3,7 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 G="/usr/share/fonts/truetype/google-fonts/ofl/"
 B=G+"anonymouspro/AnonymousPro-Bold.ttf"
-F=[("F_HUGE",B,124),("F_BIG",B,72),("F_MID",B,36),("F_SMALL",B,25)]
+F=[("F_BIG",B,72),("F_MID",B,36),("F_SMALL",B,25)]
 out=["/* made by tools/makefonts.py from Anonymous Pro (Open Font License, see licenses/) */",
 "typedef struct { unsigned short w; short ox; unsigned short adv; unsigned int at; } Glyph;",
 "typedef struct { int h, base; const Glyph *g; const unsigned char *px; } Font;","enum { "+", ".join(f[0] for f in F)+", F_COUNT };"]

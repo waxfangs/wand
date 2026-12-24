@@ -1,6 +1,6 @@
 {
-    "label": "Wand",
+    "label": "Barcode Vault",
     "icon": "icon.png",
     "launch": "launch.sh",
-    "description": "Scan barcodes and keep them (reading test)"
+    "description": "Scan barcodes and QR codes, and keep them"
 }

@@ -46,26 +46,32 @@ static int plug(void)
     return 1;
 }
 static int wait_scan(Scan *s) { for (int i = 0; i < 100; i++) { if (scan_next(s)) return 1; usleep(20000); } return 0; }
-static void shot(const char *name, const View *v, const Ports *p)
+static View v; static Ports p;
+static void shot(const char *name)
 {
     ScanInfo i; scan_info(&i);
-    view_draw(v, &i, p);
+    if (i.found) strcpy(i.name, "NetumScan Barcode Scanner");
+    view_draw(&v, &i, &p);
     char f[100]; snprintf(f, sizeof(f), "%s.ppm", name);
     FILE *o = fopen(f, "wb"); fprintf(o, "P6 %d %d 255\n", SW, SH);
     for (int k = 0; k < SW * SH; k++) { fputc(px[k] >> 16 & 255, o); fputc(px[k] >> 8 & 255, o); fputc(px[k] & 255, o); }
     fclose(o);
 }
+static const char *newest(void) { const Kept *k = keep_get(keep_count() - 1); return k ? k->code : ""; }
 
 int main(int argc, char **argv)
 {
     static uint32_t scr[SW * SH]; px = scr;
     int real = argc > 1 && !strcmp(argv[1], "real");
-    Ports p; Scan s; ScanInfo i; View v; memset(&v, 0, sizeof(v)); strcpy(v.clock, "Dec 24  08:40");
-    unlink("t-scans.txt");
-    CHECK(keep_open("t-scans.txt") == 0);
+    static Scan s; ScanInfo i; strcpy(v.clock, "Dec 24  09:20");
+    unlink("t-scans.txt"); unlink("t-wiped.txt");
+    /* a file from the first version still opens */
+    FILE *old = fopen("t-scans.txt", "w"); fputs("1\t1798118874\t318.58\t2026-12-24 08:27:54\t012345678905\n2\t1798118875\t319.58\t2026-12-24 08:27:55\tHELLO\n", old); fclose(old);
+    CHECK(keep_open("t-scans.txt", "t-wiped.txt") == 2 && !strcmp(newest(), "HELLO") && keep_get(0)->when == 1798118874);
+    unlink("t-scans.txt"); CHECK(keep_open("t-scans.txt", "t-wiped.txt") == 0);
     scan_start();
     ports_look(&p);
-    if (!real) shot("1-nothing", &v, &p);
+    v.mode = V_LIST; v.age = 9; if (!real) shot("1-empty");
     if (real) {
         if (!plug()) return 2;
         sleep(3);                                            /* plugged in while the app is open */
@@ -84,20 +90,34 @@ int main(int argc, char **argv)
         usleep(1300000);
     }
     scan_info(&i); CHECK(i.found);
-    if (!real) shot("2-ready", &v, &p);
-    static const char *codes[] = { "012345678905", "9780306406157", "ABCDEFGHIJKLMNOPQRSTUVWXY", "Hello, World", "p5 s3 b7", "A-B_c:d/e+f.g", "0001", "Say \"hi\" & (go) ~ | \\ <ok>?" };
+    static const char *codes[] = { "012345678905", "9780306406157", "ABCDEFGHIJKLMNOPQRSTUVWXY", "Hello, World", "p5 s3 b7", "A-B_c:d/e+f.g", "0001", "Say \"hi\" & (go) ~ | \\ <ok>?",
+        "https://example.org/a/long/path?with=things&and=more%20things#end", "BEGIN:VCARD\nVERSION:3.0\nFN:Moss Fern\nTEL:555\tx\nEND:VCARD", "5000159407236", "4006381333931", "MOSS", "5000159407236" };
     int n = 0;
-    for (int k = 0; k < 8; k++) {
-        type(codes[k], k != 3);                              /* one without an Enter at the end */
+    for (int k = 0; k < 14; k++) {
+        for (const char *c = codes[k], *e; ; c = e + 1) {     /* lines inside a code: Enters in the middle of it */
+            char part[200]; e = c + strcspn(c, "\n\t"); snprintf(part, sizeof(part), "%.*s", (int)(e - c), c);
+            type(part, !*e && k != 3);                        /* and one with no Enter at the end */
+            if (!*e) break;
+            tap(*e == '\n' ? KEY_ENTER : KEY_TAB);
+        }
         CHECK(wait_scan(&s)); if (strcmp(s.code, codes[k])) printf("sent [%s] read [%s]\n", codes[k], s.code);
         CHECK(!strcmp(s.code, codes[k]));
-        CHECK(keep_add(&s) == ++n);
-        strcpy(v.code, s.code); v.number = n; v.here = n;
-        if (!real && k == 1) { v.glow = 8; shot("3-scan", &v, &p); v.glow = 0; }
-        if (!real && k == 2) shot("4-long", &v, &p);
+        CHECK(keep_add(&s) == ++n && !strcmp(newest(), codes[k]));
+        if (!real) {
+            v.mode = V_CARD; v.sel = n - 1; v.fresh = 1;
+            char f[20];
+            snprintf(f, sizeof(f), "c%02d", n); v.age = 9; shot(f);
+            if (k == 10) { v.age = .5f; shot("crack"); }
+        }
     }
-    /* thirty in a row, faster than anyone can */
-    for (int k = 0; k < 30; k++) { char c[30]; snprintf(c, sizeof(c), "FAST%08d", k * 7919); type(c, 1); if (real) usleep(30000); }
+    CHECK(keep_seen("5000159407236") == 2);
+    /* the biggest QR code there is */
+    { static char huge[CODE_MAX]; for (int k = 0; k < 4296; k++) huge[k] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"[k * 7 % 36];
+      for (int k = 0; k < 4296; k += 40) { char c[41]; snprintf(c, sizeof(c), "%.40s", huge + k); type(c, 0); if (real) usleep(20000); }
+      tap(KEY_ENTER); CHECK(wait_scan(&s) && !strcmp(s.code, huge)); CHECK(keep_add(&s) == ++n);
+      if (!real) { v.sel = n - 1; v.age = 9; shot("huge"); } }
+    /* thirty in a row, five a second */
+    for (int k = 0; k < 30; k++) { char c[30]; snprintf(c, sizeof(c), "FAST%08d", k * 7919); type(c, 1); usleep(200000); }
     for (int k = 0; k < 30; k++) { char c[30]; snprintf(c, sizeof(c), "FAST%08d", k * 7919); CHECK(wait_scan(&s) && !strcmp(c, s.code)); CHECK(keep_add(&s) == ++n); }
     CHECK(!scan_next(&s));
     tap(KEY_ENTER); usleep(500000); CHECK(!scan_next(&s));   /* only an Enter isn't a scan */
@@ -107,15 +127,22 @@ int main(int argc, char **argv)
         close(out); CHECK(plug()); sleep(3); type("BACK", 1); CHECK(wait_scan(&s) && !strcmp(s.code, "BACK")); puts("unplugged and back: fine");
     }
     scan_stop();
+    if (!real) {
+        v.fresh = 0; v.mode = V_LIST; v.age = 9; v.sel = 10; v.blink = 1; shot("list"); v.wiping = 1; shot("wiping"); v.wiping = 0;
+        v.mode = V_BOOT; v.age = .9f; shot("boot"); v.mode = V_PORTS; shot("ports"); v.mode = V_SHOW; v.sel = 0; shot("show0"); v.sel = 1; shot("show1"); v.sel = 11; shot("show11");
+    }
     /* the battery dies in the middle of a line */
     FILE *f = fopen("t-scans.txt", "a"); fputs("39\t17665", f); fclose(f);
-    CHECK(keep_open("t-scans.txt") == n);
-    char c[CODE_MAX]; CHECK(keep_last(0, c, sizeof(c)) && !strncmp(c, "FAST", 4));
-    strcpy(s.code, "after the battery"); CHECK(keep_add(&s) == n + 1); CHECK(keep_open("t-scans.txt") == n + 1);
-    CHECK(keep_last(0, c, sizeof(c)) && !strcmp(c, "after the battery"));
+    CHECK(keep_open("t-scans.txt", "t-wiped.txt") == n && !strncmp(newest(), "FAST", 4));
+    for (int k = 0; k < 14; k++) CHECK(!strcmp(keep_get(k)->code, codes[k]));      /* lines, tabs and \ survived the file */
+    strcpy(s.code, "after the battery"); CHECK(keep_add(&s) == n + 1); CHECK(keep_open("t-scans.txt", "t-wiped.txt") == n + 1 && !strcmp(newest(), "after the battery"));
+    /* wiping: only that one goes, and its number isn't used again */
+    CHECK(keep_wipe(n) && keep_wipe(3) && keep_count() == n - 1);
+    CHECK(keep_open("t-scans.txt", "t-wiped.txt") == n - 1 && !strcmp(keep_get(3)->code, codes[4]) && keep_get(3)->number == 5);
+    CHECK(keep_add(&s) == n + 2);
     /* a card that can't be written says so */
-    CHECK(keep_open("/nowhere/scans.txt") == -1 && !keep_add(&s) && keep_error()[0]);
-    if (!real) { v.number = 0; strcpy(v.code, "5000159407236"); shot("5-notsaved", &v, &p); }
+    CHECK(keep_open("/nowhere/scans.txt", "/nowhere/w") == -1 && !keep_add(&s) && keep_error()[0]);
+    if (!real) { v.mode = V_CARD; v.fresh = v.unsaved = 1; v.loose = "5000159407236"; v.age = 9; shot("notsaved"); }
     puts("ALL GOOD");
     return 0;
 }

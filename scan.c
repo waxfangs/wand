@@ -18,8 +18,9 @@
 #define NDEV 8
 #define NQ 64
 #define QUIET 300                        /* ms without a key: that was the whole code, even without an Enter */
+#define AFTER 120                        /* ms after an Enter: a QR code can have lines in it, so an Enter only ends it if nothing follows */
 
-typedef struct { int fd, id, shift, caps, n; char name[80], buf[CODE_MAX]; double last; } Dev;
+typedef struct { int fd, id, shift, caps, n, ended; char name[80], buf[CODE_MAX]; double last; } Dev;
 static Dev dev[NDEV];
 static int ndev;
 static Scan q[NQ];
@@ -53,9 +54,9 @@ static char letter(int k, int shift, int caps)
 static void finish(Dev *d)
 {
     int a = 0, n = d->n;
-    d->n = 0;
-    while (a < n && d->buf[a] == ' ') a++;
-    while (n > a && d->buf[n - 1] == ' ') n--;
+    d->n = d->ended = 0;
+    while (a < n && strchr(" \n\t", d->buf[a])) a++;
+    while (n > a && strchr(" \n\t", d->buf[n - 1])) n--;
     if (n <= a) return;
     pthread_mutex_lock(&lock);
     if (qn < NQ) {
@@ -78,8 +79,10 @@ static void key(Dev *d, int k, int v)
     info.keys++;
     if (!c && !end) info.odd = k;
     pthread_mutex_unlock(&lock);
-    if (end) finish(d);
-    else if (c && d->n < CODE_MAX - 1) d->buf[d->n++] = c;
+    if (end) c = k == KEY_TAB ? '\t' : '\n';
+    if (!c) return;
+    d->ended = end;
+    if (d->n < CODE_MAX - 1) d->buf[d->n++] = c;
 }
 
 /* ---------- finding it ---------- */
@@ -161,7 +164,7 @@ static void *listen_to(void *x)
         struct pollfd p[NDEV];
         int busy = 0;
         for (int i = 0; i < ndev; i++) { p[i].fd = dev[i].fd; p[i].events = POLLIN; p[i].revents = 0; busy |= dev[i].n > 0; }
-        poll(p, (nfds_t)ndev, busy ? 50 : 500);
+        poll(p, (nfds_t)ndev, busy ? 30 : 500);
         for (int i = ndev - 1; i >= 0; i--) {
             struct input_event e[64];
             ssize_t n = 0;
@@ -175,7 +178,7 @@ static void *listen_to(void *x)
                 if (n < 0 && errno != EAGAIN && errno != EINTR) lost = 1;
             } else if (p[i].revents & (POLLHUP | POLLERR | POLLNVAL)) lost = 1;
             if (lost) { gone(i); continue; }
-            if (dev[i].n && clock_s(CLOCK_MONOTONIC) - dev[i].last > QUIET / 1000.) finish(&dev[i]);
+            if (dev[i].n && clock_s(CLOCK_MONOTONIC) - dev[i].last > (dev[i].ended ? AFTER : QUIET) / 1000.) finish(&dev[i]);
         }
     }
     while (ndev) { close(dev[ndev - 1].fd); ndev--; }

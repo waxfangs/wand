@@ -61,4 +61,4 @@ jobs:
           V="v$(sed -n 's/^#define VERSION "\(.*\)"/\1/p' version.h)"
           [ "$GITHUB_REF" = refs/heads/main ] || V="$V-$GITHUB_REF_NAME"
           gh release view "$V" >/dev/null 2>&1 && gh release upload "$V" WAND.zip --clobber ||
-          gh release create "$V" WAND.zip --target "$GITHUB_SHA" --title "Wand ${V#v} (reading test)" --notes "Unzip, then copy the Apps folder onto the Brick Pro's SD card."
+          gh release create "$V" WAND.zip --target "$GITHUB_SHA" --title "Wand ${V#v} (Barcode Vault)" --notes "Unzip, then copy the Apps folder onto the Brick Pro's SD card."

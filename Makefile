@@ -6,7 +6,7 @@ ifeq ($(shell uname -m),aarch64)
 CFLAGS += -mcpu=cortex-a53
 endif
 SDLCFG ?= sdl2-config
-CORE    = scan.c keep.c ports.c view.c gfx.c log.c
+CORE    = scan.c keep.c about.c ports.c view.c gfx.c log.c
 HDR     = $(wildcard *.h)
 
 wand: main.c input.c $(CORE) $(HDR)
