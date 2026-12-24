@@ -7,7 +7,7 @@ CFLAGS += -mcpu=cortex-a53
 endif
 SDLCFG ?= sdl2-config
 CORE    = scan.c keep.c about.c sound.c names.c net.c qr.c ports.c view.c gfx.c log.c
-APP     = main.c input.c play.c linemix.c volkeys.c light.c
+APP     = main.c input.c play.c live.c linemix.c volkeys.c light.c
 # names over Wi-Fi: Mbed TLS goes inside the app (make TLS=1)
 ifdef TLS
 CFLAGS += -DWITH_TLS
@@ -33,8 +33,8 @@ try: test/try.c $(CORE) $(HDR)
 ask: test/ask.c names.c net.c keep.c about.c log.c $(HDR)
 > $(CC) $(CFLAGS) -o $@ test/ask.c names.c net.c keep.c about.c log.c $(TLSLIB) -lpthread
 
-trysound: test/sound.c sound.c about.c $(HDR)
-> $(CC) -g -O2 -fsanitize=address,undefined -Wall -Wextra -std=gnu99 -D_GNU_SOURCE -o $@ test/sound.c sound.c about.c -lm
+trysound: test/sound.c sound.c live.c about.c $(HDR)
+> $(CC) -g -O2 -fsanitize=address,undefined -Wall -Wextra -std=gnu99 -D_GNU_SOURCE -o $@ test/sound.c sound.c live.c about.c -lm
 
 clean:
 > rm -rf wand dist try trysound ask rehearse
@@ -43,4 +43,4 @@ clean:
 
 # the whole app with everything around it pretended (test/rehearsal)
 rehearse: $(APP) $(CORE) $(HDR) test/rehearsal/run.c
-> $(CC) -g -O1 -fsanitize=address,undefined -Wall -Wextra -std=gnu99 -D_GNU_SOURCE -DWAND_TEST -Itest/rehearsal -o $@ $(filter-out input.c,$(APP)) $(CORE) test/rehearsal/run.c -lpthread -lm
+> $(CC) -g -O1 -fsanitize=address,undefined -Wall -Wextra -std=gnu99 -D_GNU_SOURCE -DWAND_TEST -Itest/rehearsal -o $@ $(filter-out input.c,$(APP)) $(filter-out net.c,$(CORE)) test/rehearsal/run.c -lpthread -lm

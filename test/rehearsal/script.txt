@@ -23,54 +23,72 @@
 18.6 shot saved
 19 y
 19.5 undongle
-22.5 select
-23 shot stripes
-23.2 left
-23.5 shot qr
-24 b
-24.5 b
-24.8 shot backscan
-25 scan https://example.org/moss?x=1
-26.5 shot link
-27 scan 5000159407236
-28.5 shot seen
-29 b
-29.6 shot list
-30 x
-30.5 x
-31 shot wiped
-31.3 select
-31.6 shot undone
-32 right
-32.4 shot stars
-32.6 left
-33 b
-34 shot ready
-35 shot ready2
-35.5 start
-36 shot menu
-36.1 down
-36.2 right
-36.4 a
-38 shot speaker
-38.5 up
-38.6 left
-39 shot receipt
-39.2 left
-39.4 left
-39.6 down
-39.7 down
-39.8 down
-39.9 down
-40 down
-40.2 a
-41 shot names
-42 down
-42.2 a
-43 shot stats
-44 b
-44.5 b
-45 shot neon
+22 a
+22.1 stick -0.7 0 0 0
+22.6 stick 0 0.8 0 0
+23 stick 0 -0.9 0.6 0
+23.3 shot sticks
+23.7 stick 0.8 0 -0.9 1
+24.4 stick 1 -1 1 -1
+25 stick 0 0 0 0
+25.6 x
+26.2 shot live
+26.4 a
+27 select
+28.5 shot named
+29 start
+30 shot stripes
+30.2 left
+30.5 shot qr
+31 b
+31.5 b
+31.8 shot backscan
+32 scan https://example.org/moss?x=1
+33.5 shot link
+34 scan 5000159407236
+35.5 shot seen
+36 b
+36.6 shot list
+37 x
+37.5 x
+38 shot wiped
+38.3 select
+38.6 shot undone
+39 right
+39.4 shot stars
+39.6 left
+40 b
+41 shot ready
+42 shot ready2
+42.5 start
+43 shot menu
+43.1 down
+43.2 right
+43.4 a
+45 shot speaker
+45.5 up
+45.6 left
+46 shot receipt
+46.2 left
+46.4 left
+46.6 down
+46.7 down
+46.8 down
+46.9 down
+47 down
+47.2 a
+48 shot names
+49 down
+49.2 a
+50 shot stats
+51 b
+51.5 b
+52 shot neon
+62 scan 012345678905
+63 select
+64.5 shot nowifi
+65 b
+65.5 b
 110 shot late
 111 menu
 111.5 shot leave

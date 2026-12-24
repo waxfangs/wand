@@ -11,8 +11,8 @@ static const char *BNAME[B_COUNT] = { "up","down","left","right","a","b","x","y"
 static int held[B_COUNT], hits[B_COUNT];
 static int nintendo_labels = 1;
 static int raw_btn[B_COUNT];
-static int raw_l2_axis = 2, raw_r2_axis = 5, raw_lx = 0, raw_ly = 1;
-static float stick_lx, stick_ly;
+static int raw_l2_axis = 2, raw_r2_axis = 5, raw_lx = 0, raw_ly = 1, raw_rx = 3, raw_ry = 4;
+static float stick_lx, stick_ly, stick_rx, stick_ry;
 enum { SRC_NONE, SRC_BTN, SRC_HAT, SRC_AXIS };
 typedef struct { int type, idx, val, base; } Src;
 enum { P_LX = B_COUNT, P_LY, P_RX, P_RY, P_R3, P_L3, P_COUNT };
@@ -121,6 +121,8 @@ static void pad_raw_event(const SDL_Event *e)
             v = v < -1 ? -1 : v > 1 ? 1 : v;
             if (p == P_LX) stick_lx = v;
             else if (p == P_LY) stick_ly = v;
+            else if (p == P_RX) stick_rx = v;
+            else if (p == P_RY) stick_ry = v;
             else if (p < B_COUNT) { if (v > .5f) press(p); else if (v < .25f) release(p); }
         }
     }
@@ -138,6 +140,8 @@ void in_event(const SDL_Event *e)
         if (e->caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT) trigger(B_R2, e->caxis.value);
         if (e->caxis.axis == SDL_CONTROLLER_AXIS_LEFTX) stick_lx = e->caxis.value / 32767.f;
         if (e->caxis.axis == SDL_CONTROLLER_AXIS_LEFTY) stick_ly = e->caxis.value / 32767.f;
+        if (e->caxis.axis == SDL_CONTROLLER_AXIS_RIGHTX) stick_rx = e->caxis.value / 32767.f;
+        if (e->caxis.axis == SDL_CONTROLLER_AXIS_RIGHTY) stick_ry = e->caxis.value / 32767.f;
         break;
     case SDL_JOYBUTTONDOWN:
     case SDL_JOYBUTTONUP:
@@ -195,18 +199,18 @@ int def[B_COUNT] = { -1, -1, -1, -1, 1, 0, 3, 2, 4, 5, -1, -1, 7, 6, 8 };
         else joy = SDL_JoystickOpen(i);
     }
     if (pad) menu_unbound = pad_menu_unbound(pad);
-    if (!pad_learned) { pmap[P_LX] = (Src){ SRC_AXIS, raw_lx, 1, 0 }; pmap[P_LY] = (Src){ SRC_AXIS, raw_ly, 1, 0 }; }
+    if (!pad_learned) { pmap[P_LX] = (Src){ SRC_AXIS, raw_lx, 1, 0 }; pmap[P_LY] = (Src){ SRC_AXIS, raw_ly, 1, 0 }; pmap[P_RX] = (Src){ SRC_AXIS, raw_rx, 1, 0 }; pmap[P_RY] = (Src){ SRC_AXIS, raw_ry, 1, 0 }; }
 }
 
 int in_pressed(int b) { if (!hits[b]) return 0; hits[b]--; return 1; }
 int in_held(int b) { return held[b]; }
 
-void in_stick(float *x, float *y)
+void in_stick(int right, float *x, float *y)
 {
-    float m = sqrtf(stick_lx * stick_lx + stick_ly * stick_ly), dz = .16f;
+    float sx = right ? stick_rx : stick_lx, sy = right ? stick_ry : stick_ly, m = sqrtf(sx * sx + sy * sy), dz = .16f;
     if (m < dz) { *x = *y = 0; return; }
     float k = (m - dz) / (1 - dz); if (k > 1) k = 1;
-    *x = stick_lx / m * k * k; *y = stick_ly / m * k * k;
+    *x = sx / m * k * k; *y = sy / m * k * k;
 }
 
 void in_stop(void)

@@ -10,6 +10,7 @@ WAND (here) is the Barcode Vault on the Brick Pro. GARDEN (to come, in norns/) g
 | about.c | what a code is, real EAN-13 / Code 128 stripes |
 | sound.c | code to sound, no SDL, nothing random. GARDEN should follow sound_bars() |
 | play.c, trimui/sound.sh | the loop player and the three outputs. The Brick's chip volume is 0 until raised; the speaker needs the system's output |
+| live.c | the thumbsticks: tape speed, filter, stutter, echo, crush, inside the sound callback. play.c keeps the last minute as a take |
 | names.c, net.c | names over https with Mbed TLS built in; at most 15 questions a minute |
 | view.c | all screens and skins, no SDL |
 | qr.c, volkeys.c, linemix.c, light.c, input.c, gfx.c, log.c | from stitch, solfeggio and specimen |
@@ -19,6 +20,6 @@ Tests: `./try` (scanner and files), `./trysound`, `test/rehearsal/go.sh` (the wh
 Proven on the real Brick Pro (0.1): the NetumScan NSL3 is read at once, scans survive a power-off. Specimen's Wi-Fi link to the norns works on real gear.
 Pages: V_SCAN (first) and V_LIST are two homes, B goes between them; X or A leads to V_CARD, B back to the one it came from.
 
-Not proven: the three outputs, dimming, names over the Brick's Wi-Fi, the Eyoyo EYH2 QR scanner.
+Not proven: the sticks (axes as in Raster), the three outputs, dimming, names over the Brick's Wi-Fi, the Eyoyo EYH2 QR scanner.
 
 Decisions: no sigils (too otherworldly), no walks or timing. GARDEN plants in order, without the gaps between scans.

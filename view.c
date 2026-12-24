@@ -263,7 +263,7 @@ static void draw_scan(const View *v, const ScanInfo *s)
         g_text(40, 587, T_MID, HOT, 1, "NOT SAVED");
         snprintf(t, sizeof(t), "%.34s: check the card, scan again", keep_error()); g_text(260, 595, T_SMALL, HOT, 1, t);
     }
-    foot(v->unsaved ? "A play   B vault" : v->playing ? "A stop   X shape it, save WAV   Y star   B vault   START menu" : "A play   X shape it, save WAV   Y star   B vault   START menu");
+    foot(v->unsaved ? "A play   B vault" : v->playing ? "A stop  X shape, save  Y star  SELECT name  B vault  START menu" : "A play  X shape, save  Y star  SELECT name  B vault  START menu");
 }
 
 /* ---------- the list ---------- */
@@ -352,7 +352,7 @@ static void draw_wave(const View *v, int x, int y, int w, int h)
 static void knob(const View *v, int row, int y, const char *label, const char *value, float fill)
 {
     int on = v->row == row, x = 500;
-    if (on) g_rect(x - 8, y - 4, 492, 35, DEEP, 1);
+    if (on) g_rect(x - 8, y - 2, 492, 31, DEEP, 1);
     g_text(x, y, T_SMALL, on ? PALE : SOFT, 1, label);
     if (fill >= 0) {
         g_rect(x + 118, y + 9, 230, 8, S->light ? RGB(0xc2bba5) : on ? NIGHT : DEEP, 1);
@@ -362,6 +362,18 @@ static void knob(const View *v, int row, int y, const char *label, const char *v
         g_text(x + 118, y, T_SMALL, on ? PALE : MAIN, 1, value);
         if (on) right(x + 476, y, T_SMALL, HOT, "< >");
     }
+}
+
+/* a thumbstick, and what it does */
+static void pad(int x, int y, float sx, float sy, const char *side, const char *up, const char *down)
+{
+    int on = sx != 0 || sy != 0, r = 37;
+    box(x, y, 2 * r, 2 * r, on ? HOT : DIM);
+    g_rect(x + r, y + 8, 1, 2 * r - 16, DEEP, 1); g_rect(x + 8, y + r, 2 * r - 16, 1, DEEP, 1);
+    g_disc(x + r + sx * (r - 12), y + r - sy * (r - 12), 8, on ? HOT : SOFT, 1);
+    g_text(x + 82, y - 4, T_SMALL, sx != 0 ? HOT : SOFT, 1, side);
+    g_text(x + 82, y + 24, T_SMALL, sy > 0 ? HOT : SOFT, 1, up);
+    g_text(x + 82, y + 52, T_SMALL, sy < 0 ? HOT : SOFT, 1, down);
 }
 
 static void draw_card(const View *v, const ScanInfo *s)
@@ -375,23 +387,24 @@ static void draw_card(const View *v, const ScanInfo *s)
     if (name) { big(name, 116, 92, 9, PALE); cut(t, k->code, 40); centre(214, T_SMALL, DIM, t); }
     else big(k->code, 116, 130, 9, PALE);
     draw_wave(v, 40, 258, 944, 168);
-    facts(k, 40, 446, 34, 30);
-    {                                                    /* as printed; a long one hasn't any, so its ons and offs */
-        int bn, m, striped, at = 0; unsigned char *b = sound_bars(k->code, &bn, &m, &striped);
-        int seen = m > 410 ? 410 : m, u = 410 / seen, to = (int)(seen * (v->age < .5f ? v->age * 2 : 1));
-        for (int i = 0; b && i < bn && at + b[i] <= to; at += b[i++]) if (!(i & 1)) g_rect(42 + at * u, 580, b[i] * u, 56, SOFT, 1);
-        free(b);
-    }
+    facts(k, 40, 440, 30, 30);
+    pad(40, 562, v->stick[0], v->stick[1], "slow/fast", "up thin", "down dark");
+    pad(256, 562, v->stick[2], v->stick[3], "stutter", "up echo", "down crush");
     double hz = sound_hz(&v->k);
     knob(v, ROW_MODE, 446, "Sound", v->k.mode == GRAINS ? "GRAINS" : "TONE", -1);
     snprintf(t, sizeof(t), hz < 10 ? "%.1f Hz" : "%.0f Hz", hz);
-    knob(v, ROW_PITCH, 484, "Pitch", t, (float)(v->k.pitch - PITCH_MIN) / (PITCH_MAX - PITCH_MIN));
+    knob(v, ROW_PITCH, 478, "Pitch", t, (float)(v->k.pitch - PITCH_MIN) / (PITCH_MAX - PITCH_MIN));
     snprintf(t, sizeof(t), v->k.warm ? "%d" : "raw", v->k.warm);
-    knob(v, ROW_WARM, 522, "Warmth", t, v->k.warm / (float)KNOB_MAX);
+    knob(v, ROW_WARM, 510, "Warmth", t, v->k.warm / (float)KNOB_MAX);
     snprintf(t, sizeof(t), v->k.blur ? "%d" : "dry", v->k.blur);
-    knob(v, ROW_BLUR, 560, "Blur", t, v->k.blur / (float)KNOB_MAX);
-    if (v->k.mode == GRAINS) { snprintf(t, sizeof(t), "%d", v->k.size); knob(v, ROW_SIZE, 598, "Size", t, v->k.size / (float)KNOB_MAX); }
+    knob(v, ROW_BLUR, 542, "Blur", t, v->k.blur / (float)KNOB_MAX);
+    snprintf(t, sizeof(t), v->k.echo ? "%d" : "off", v->k.echo);
+    knob(v, ROW_ECHO, 574, "Echo", t, v->k.echo / (float)KNOB_MAX);
+    snprintf(t, sizeof(t), v->k.crush ? "%d" : "off", v->k.crush);
+    knob(v, ROW_CRUSH, 606, "Crush", t, v->k.crush / (float)KNOB_MAX);
+    if (v->k.mode == GRAINS) { snprintf(t, sizeof(t), "%d", v->k.size); knob(v, ROW_SIZE, 638, "Size", t, v->k.size / (float)KNOB_MAX); }
     if (v->toast[0]) prompt(v);
+    else if (v->live_s) { snprintf(t, sizeof(t), "X saves what you just played, %d s", v->live_s); g_disc(50, 684, v->playing && (int)(v->t * 3) & 1 ? 7 : 4, HOT, 1); g_text(68, 670, T_SMALL, HOT, 1, t); }
     else if (v->playing) {                               /* say so, and how fast: the picture of a tone is in slow motion */
         double r = v->loop && v->loop->s ? RATE / v->loop->cycle : 0;
         if (v->k.mode == GRAINS || !r) snprintf(t, sizeof(t), "playing"); else if (r < 10) snprintf(t, sizeof(t), "playing, %.1f times round a second", r);
@@ -399,7 +412,7 @@ static void draw_card(const View *v, const ScanInfo *s)
         g_disc(50, 684, (int)(v->t * 3) & 1 ? 7 : 4, HOT, 1); g_text(68, 670, T_SMALL, HOT, 1, t);
     }
     else { snprintf(t, sizeof(t), "%d of %d", v->pos + 1, v->n); g_text(42, 670, T_SMALL, DIM, 1, t); }
-    foot(v->playing ? "A stop   X save WAV   Y star   L1/R1 next   SELECT barcode   B back" : "A play   X save WAV   Y star   L1/R1 next   SELECT barcode   B back");
+    foot(v->playing ? "A stop  X save WAV  Y star  L1/R1 next  SELECT name  START code  B" : "A play  X save WAV  Y star  L1/R1 next  SELECT name  START code  B");
 }
 
 /* black on white, as big as it goes: for scanning the Brick itself */

@@ -7,6 +7,7 @@ void names_open(const char *path);
 const char *names_get(const char *code);         /* NULL: don't know */
 int  names_missing(void);                        /* how many in the vault could be looked up */
 int  names_find(void);                           /* starts, in the background. Returns how many it will ask for */
+int  names_find_one(const char *code);           /* just this one, even if the lists didn't know it before. 0: can't now */
 void names_stop(void);
 typedef struct { int busy, done, total, found; char note[60]; } NamesInfo;
 int  names_tick(NamesInfo *i);                   /* from the main loop. 1: a new name came in */

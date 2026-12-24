@@ -7,10 +7,12 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include "../../input.h"
+#include "../../net.h"
 static double t; static int dummy, hits[B_COUNT], held[B_COUNT], fifo = -1, frames; static unsigned *px_now;
 static struct { double at; char what[20], val[300]; } act[400]; static int na, ai;
 static SDL_AudioSpec spec; static int dev_on; static FILE *heard; static char where[80];
 static const char *B[] = { "up","down","left","right","a","b","x","y","l1","r1","l2","r2","start","select","menu" };
+static float st[4];
 static void ev(int k, int v) { struct input_event e; memset(&e, 0, sizeof e); e.type = EV_KEY; e.code = k; e.value = v; if (write(fifo, &e, sizeof e) < 0) perror("fifo"); }
 static void scan(const char *s)
 {
@@ -30,9 +32,19 @@ static void step(double dt)
         if (!strcmp(w, "scan")) { if (fifo < 0) { char p[200]; snprintf(p, sizeof p, "%s/event3", getenv("WAND_INPUT")); mkfifo(p, 0644); fifo = open(p, O_RDWR); usleep(1200000); } scan(v); usleep(250000); }
         else if (!strcmp(w, "shot")) shot(v);
         else if (!strcmp(w, "dongle")) cards(1); else if (!strcmp(w, "undongle")) cards(0);
+        else if (!strcmp(w, "stick")) sscanf(v, "%f %f %f %f", st, st + 1, st + 2, st + 3);
         else if (!strcmp(w, "wait")) usleep(atoi(v) * 1000);
         else for (int i = 0; i < B_COUNT; i++) { if (!strcmp(w, B[i])) hits[i]++; if (!strcmp(w, "hold") && !strcmp(v, B[i])) held[i] = 1; if (!strcmp(w, "drop") && !strcmp(v, B[i])) held[i] = 0; }
     }
+}
+/* the lists: they know one thing, and the Wi-Fi drops after 60 s */
+int net_get(const char *host, const char *path, char *body, int size, int *status, char *moved, int msize, char *why, int wsize)
+{
+    (void)msize; moved[0] = 0; *status = 200;
+    if (t > 60) { snprintf(why, (size_t)wsize, "no internet"); return 0; }
+    printf("asked %s%.40s\n", host, path);
+    snprintf(body, (size_t)size, strstr(path, "5000159407236") ? "{\"product\":{\"brands\":\"Mars\",\"product_name\":\"Mars bar\"}}" : "{\"product\":{}}");
+    return 1;
 }
 Uint64 SDL_GetPerformanceCounter(void) { return (Uint64)(t * 1e6 + 1e9); } Uint64 SDL_GetPerformanceFrequency(void) { return 1000000; }
 int SDL_Init(int a) { (void)a; cards(0); heard = fopen("heard.f32", "wb"); FILE *f = fopen("script.txt", "r"); char l[400]; while (f && fgets(l, sizeof l, f)) { l[strcspn(l, "\n")] = 0; if (sscanf(l, "%lf %19s %299[^\n]", &act[na].at, act[na].what, act[na].val) >= 2) na++; } return 0; }
@@ -45,4 +57,5 @@ void SDL_Delay(Uint32 m) { step(m / 1000. + .008); } void SDL_Quit(void) { print
 SDL_AudioDeviceID SDL_OpenAudioDevice(const char *n, int c, const SDL_AudioSpec *w, SDL_AudioSpec *h, int x) { (void)n; (void)c; (void)x; const char *a = getenv("AUDIODEV"); snprintf(where, sizeof where, "%s", a ? a : "the system's"); printf("%.1f s: sound card opened: %s\n", t, where); spec = *w; *h = *w; dev_on = 1; return 5; }
 void SDL_CloseAudioDevice(SDL_AudioDeviceID i) { (void)i; dev_on = 0; printf("%.1f s: sound card closed\n", t); } void SDL_PauseAudioDevice(SDL_AudioDeviceID i, int p) { (void)i; (void)p; } void SDL_LockAudioDevice(SDL_AudioDeviceID i) { (void)i; } void SDL_UnlockAudioDevice(SDL_AudioDeviceID i) { (void)i; }
 void in_start(void) {} void in_stop(void) {} void in_event(const SDL_Event *e) { (void)e; }
-int in_pressed(int b) { if (hits[b]) { hits[b]--; return 1; } return 0; } int in_held(int b) { return held[b]; }
+int in_pressed(int b) { if (hits[b]) { hits[b]--; return 1; } return 0; } int in_held(int b) { return held[b]; } static float st[4];
+void in_stick(int r, float *x, float *y) { *x = st[r * 2]; *y = -st[r * 2 + 1]; }

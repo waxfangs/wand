@@ -157,7 +157,7 @@ static void *work(void *x)
         if (r >= 0) { snprintf(got.code, sizeof(got.code), "%s", asks[i].code); snprintf(got.name, sizeof(got.name), "%s", name); have_got = 1; trouble = 0; info.done++; if (r) info.found++; }
         else { snprintf(info.note, sizeof(info.note), "%s", note); trouble++; }
         pthread_mutex_unlock(&lock);
-        if (trouble >= 2) break;                 /* no internet: no use in going on */
+        if (trouble >= 2 || (trouble && total == 1)) break;                 /* no internet: no use in going on */
         if (r < 0) i--;
         for (int t = 0; t < EVERY && !stop && i + 1 < total; t += 50) usleep(50000);
     }
@@ -188,20 +188,33 @@ static int collect(int again, Ask *o)
     return n;
 }
 int names_missing(void) { return collect(1, NULL); }
-int names_find(void)
+static int go(int n)
 {
     pthread_t t;
+    memset(&info, 0, sizeof(info));
+    info.total = n; info.busy = 1; stop = 0;
+    if (pthread_create(&t, NULL, work, (void *)(long)n)) { info.busy = 0; return 0; }
+    pthread_detach(t);
+    return n;
+}
+int names_find_one(const char *code)
+{
+    About a; about(code, &a);
+    if (info.busy || !a.look) return 0;
+    free(asks);
+    if (!(asks = calloc(1, sizeof(*asks)))) return 0;
+    snprintf(asks[0].code, sizeof(asks[0].code), "%s", code); asks[0].look = a.look;
+    return go(1);
+}
+int names_find(void)
+{
     if (info.busy) return info.total;
     int again = collect(0, NULL) == 0, n = collect(again, NULL);
     if (!n) return 0;
     free(asks);
     if (!(asks = calloc((size_t)n, sizeof(*asks)))) return 0;
     collect(again, asks);
-    memset(&info, 0, sizeof(info));
-    info.total = n; info.busy = 1; stop = 0;
-    if (pthread_create(&t, NULL, work, (void *)(long)n)) { info.busy = 0; return 0; }
-    pthread_detach(t);
-    return n;
+    return go(n);
 }
 void names_stop(void) { stop = 1; }
 

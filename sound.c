@@ -95,22 +95,30 @@ static void room_run(Room *r, float *l, float *rr, float wet, float fb)
 /* the loop goes round until the filters have settled, then once more to keep: so its end meets its start */
 static int soften(Loop *o, const Knobs *k)
 {
-    if (!k->warm && !k->blur) return 1;
+    if (!k->warm && !k->blur && !k->echo && !k->crush) return 1;
+    enum { WAIT = 17280 };                       /* the echo: 0.36 s */
+    float (*d)[2] = calloc(WAIT, sizeof(*d)), efb = k->echo * .082f, held[2] = { 0, 0 };
+    int step = 1 + k->crush * k->crush / 3, dp = 0;
+    float q = powf(2, 8.5f - .7f * k->crush);
     Lp f[4];
     Room *r = calloc(1, sizeof(*r));
     float *out = malloc((size_t)o->n * 2 * sizeof(float));
-    if (!r || !out) { free(r); free(out); return 0; }
+    if (!r || !out || !d) { free(r); free(out); free(d); return 0; }
     float hz = 14000 * powf(2, -.58f * k->warm), wet = k->blur * .075f, fb = .5f + k->blur * .044f;
     for (int i = 0; i < 4; i++) lp_set(&f[i], hz);
-    int settle = k->blur ? (int)(RATE * .11f * 6 / -logf(fb)) : RATE / 4, start = o->n - settle % o->n;
+    int settle = k->blur ? (int)(RATE * .11f * 6 / -logf(fb)) : RATE / 4;
+    if (k->echo) { int e = (int)(WAIT * 6 / -logf(efb)); if (e > settle) settle = e; }
+    int start = o->n - settle % o->n;
     for (int i = -settle; i < o->n; i++) {
         int at = i < 0 ? (start + i + settle) % o->n : i;
         float l = o->s[2 * at], rr = o->s[2 * at + 1];
+        if (k->crush) { if (((at % step) + step) % step == 0) { held[0] = roundf(l * q) / q; held[1] = roundf(rr * q) / q; } l = held[0]; rr = held[1]; }
         if (k->warm) { l = lp_run(&f[1], lp_run(&f[0], l)); rr = lp_run(&f[3], lp_run(&f[2], rr)); }
+        if (k->echo) { float a = d[dp][0], b = d[dp][1]; d[dp][0] = l + b * efb + 1e-20f; d[dp][1] = rr + a * efb + 1e-20f; if (++dp == WAIT) dp = 0; l += a * efb; rr += b * efb; }
         if (k->blur) room_run(r, &l, &rr, wet, fb);
         if (i >= 0) { out[2 * i] = l; out[2 * i + 1] = rr; }
     }
-    free(r); free(o->s);
+    free(r); free(d); free(o->s);
     o->s = out;
     return 1;
 }
@@ -211,21 +219,22 @@ int sound_make(const char *code, const Knobs *k, Loop *o)
 void sound_free(Loop *o) { free(o->s); memset(o, 0, sizeof(*o)); }
 
 static void le(unsigned char *p, uint32_t v, int n) { while (n--) { *p++ = (unsigned char)v; v >>= 8; } }
-int sound_wav(const char *path, const Loop *o)
+int sound_wav(const char *path, const Loop *o, int loops)
 {
     unsigned char h[44 + 68], *b = malloc(6 * 4096);
     char tmp[512];
     uint32_t data = (uint32_t)o->n * 6;
     if (!b) return 0;
     snprintf(tmp, sizeof(tmp), "%s.part", path);
+    size_t hs = loops ? sizeof(h) : 44;
     memset(h, 0, sizeof(h));
-    memcpy(h, "RIFF", 4); le(h + 4, data + sizeof(h) - 8, 4); memcpy(h + 8, "WAVEfmt ", 8); le(h + 16, 16, 4);
+    memcpy(h, "RIFF", 4); le(h + 4, data + (uint32_t)hs - 8, 4); memcpy(h + 8, "WAVEfmt ", 8); le(h + 16, 16, 4);
     le(h + 20, 1, 2); le(h + 22, 2, 2); le(h + 24, RATE, 4); le(h + 28, RATE * 6, 4); le(h + 32, 6, 2); le(h + 34, 24, 2);
-    memcpy(h + 36, "smpl", 4); le(h + 40, 60, 4); le(h + 52, 1000000000u / RATE, 4); le(h + 56, 60, 4); le(h + 72, 1, 4); le(h + 92, (uint32_t)o->n - 1, 4);
-    memcpy(h + 104, "data", 4); le(h + 108, data, 4);
+    if (loops) { memcpy(h + 36, "smpl", 4); le(h + 40, 60, 4); le(h + 52, 1000000000u / RATE, 4); le(h + 56, 60, 4); le(h + 72, 1, 4); le(h + 92, (uint32_t)o->n - 1, 4); }
+    memcpy(h + hs - 8, "data", 4); le(h + hs - 4, data, 4);
     errno = 0;
     FILE *f = fopen(tmp, "wb");
-    int ok = f && fwrite(h, sizeof(h), 1, f) == 1;
+    int ok = f && fwrite(h, hs, 1, f) == 1;
     for (int i = 0; ok && i < o->n;) {
         int m = o->n - i > 4096 ? 4096 : o->n - i;
         for (int j = 0; j < m * 2; j++) { float v = o->s[2 * i + j]; v = v > 1 ? 1 : v < -1 ? -1 : v; le(b + 3 * j, (uint32_t)(int32_t)lrintf(v * 8388607), 3); }
@@ -240,7 +249,7 @@ int sound_wav(const char *path, const Loop *o)
     return ok;
 }
 
-void sound_name(const char *code, const Knobs *k, char *o, int size)
+void sound_name(const char *code, const char *what, char *o, int size)
 {
     char c[33];
     int n = 0, gap = 0;
@@ -251,5 +260,5 @@ void sound_name(const char *code, const Knobs *k, char *o, int size)
         gap = !ok;
     }
     c[n] = 0;
-    snprintf(o, (size_t)size, "%s-%s", n ? c : "code", k->mode == GRAINS ? "grains" : "tone");
+    snprintf(o, (size_t)size, "%s-%s", n ? c : "code", what);
 }

@@ -7,7 +7,7 @@
 #include "sound.h"
 enum { V_BOOT, V_SCAN, V_LIST, V_CARD, V_SHOW, V_STATS, V_MENU, V_PORTS };
 enum { TAB_ALL, TAB_STARS, TAB_PRODUCTS, TAB_BOOKS, TAB_OTHER, TAB_COUNT };
-enum { ROW_MODE, ROW_PITCH, ROW_WARM, ROW_BLUR, ROW_SIZE };
+enum { ROW_MODE, ROW_PITCH, ROW_WARM, ROW_BLUR, ROW_ECHO, ROW_CRUSH, ROW_SIZE };
 #define MENU_MAX 10
 typedef struct { const char *label; char value[48]; } MenuRow;
 typedef struct {
@@ -22,6 +22,7 @@ typedef struct {
     Knobs k; int row;              /* the card's knobs, and which one is chosen */
     const Loop *loop; int loop_no; /* the sound as it is now, and its serial number; NULL while it's being made */
     int playing; float at;
+    float stick[4]; int live_s;     /* left x, y, right x, y (up is 1); seconds played with the sticks */
     int show_qr;
     int volume, dongle; const char *where; float vol_age;
     const MenuRow *menu; int menu_n, menu_at;

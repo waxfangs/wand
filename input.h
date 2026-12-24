@@ -8,6 +8,6 @@ void in_start(void);
 void in_event(const SDL_Event *e);
 int  in_pressed(int b);         /* 1 once for each press */
 int  in_held(int b);
-void in_stick(float *x, float *y);   /* the left stick, -1..1, with a dead middle */
+void in_stick(int right, float *x, float *y);   /* -1..1, with a dead middle. y: down is 1 */
 void in_stop(void);
 #endif

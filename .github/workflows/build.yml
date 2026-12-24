@@ -17,7 +17,7 @@ jobs:
       - name: The sounds
         run: make trysound && ./trysound
       - name: The whole app, rehearsed
-        run: make rehearse && sh test/rehearsal/go.sh /tmp/stage > /tmp/stage.txt 2>&1 ; tail -30 /tmp/stage.txt; grep -q "REHEARSAL DONE" /tmp/stage.txt && test "$(ls /tmp/stage/sounds | wc -l)" = 1
+        run: make rehearse && sh test/rehearsal/go.sh /tmp/stage > /tmp/stage.txt 2>&1 ; tail -30 /tmp/stage.txt; grep -q "REHEARSAL DONE" /tmp/stage.txt && test "$(ls /tmp/stage/sounds | wc -l)" = 2
       - name: With a virtual USB keyboard, through Linux itself
         run: |
           sudo modprobe uinput || { sudo apt-get update -qq; sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" >/dev/null; sudo modprobe uinput; }

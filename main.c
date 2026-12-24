@@ -17,6 +17,7 @@
 #include "input.h"
 #include "keep.h"
 #include "light.h"
+#include "live.h"
 #include "log.h"
 #include "names.h"
 #include "play.h"
@@ -34,10 +35,10 @@ static double now(void) { return (double)SDL_GetPerformanceCounter() / (double)S
 
 /* ---------- settings.txt ---------- */
 
-enum { SET_SKIN, SET_OUT, SET_DIRECT, SET_VOLUME, SET_HEAR, SET_DIM, SET_MODE, SET_PITCH, SET_WARM, SET_BLUR, SET_SIZE, SETS };
+enum { SET_SKIN, SET_OUT, SET_DIRECT, SET_VOLUME, SET_HEAR, SET_DIM, SET_MODE, SET_PITCH, SET_WARM, SET_BLUR, SET_ECHO, SET_CRUSH, SET_SIZE, SETS };
 static const struct { const char *name; int lo, hi, first; } SET[SETS] = {
     { "skin", 0, SKINS - 1, 0 }, { "output", 0, OUT_COUNT - 1, 0 }, { "direct", 0, 1, 0 }, { "volume", 0, 20, 9 }, { "play_scans", 0, 1, 0 }, { "dim_after", 0, 4, 2 },
-    { "sound", 0, 1, TONE }, { "pitch", PITCH_MIN, PITCH_MAX, 0 }, { "warmth", 0, KNOB_MAX, 0 }, { "blur", 0, KNOB_MAX, 0 }, { "size", 0, KNOB_MAX, 5 },
+    { "sound", 0, 1, TONE }, { "pitch", PITCH_MIN, PITCH_MAX, 0 }, { "warmth", 0, KNOB_MAX, 0 }, { "blur", 0, KNOB_MAX, 0 }, { "echo", 0, KNOB_MAX, 0 }, { "crush", 0, KNOB_MAX, 0 }, { "size", 0, KNOB_MAX, 5 },
 };
 static int set[SETS];
 static int fit(int i, int v) { return v < SET[i].lo ? SET[i].lo : v > SET[i].hi ? SET[i].hi : v; }
@@ -57,7 +58,7 @@ static void settings_write(void)
     int ok = fflush(f) == 0 && fsync(fileno(f)) == 0;
     if (fclose(f) == 0 && ok) rename("settings.new", "settings.txt");
 }
-static Knobs knobs(void) { Knobs k = { set[SET_MODE], set[SET_PITCH], set[SET_WARM], set[SET_BLUR], set[SET_SIZE] }; return k; }
+static Knobs knobs(void) { Knobs k = { set[SET_MODE], set[SET_PITCH], set[SET_WARM], set[SET_BLUR], set[SET_ECHO], set[SET_CRUSH], set[SET_SIZE] }; return k; }
 
 /* ---------- making sounds, in the background: only ever the newest wish ---------- */
 
@@ -143,15 +144,14 @@ static int count_sounds(void)
     if (d) closedir(d);
     return n;
 }
-static void save_wav(const char *code, const Loop *o)
+static void save_wav(const char *code, const Loop *o, int live)
 {
     char n[80], p[120];
-    Knobs k = knobs();
     const char *name = names_get(code);
-    sound_name(name ? name : code, &k, n, sizeof(n));
+    sound_name(name ? name : code, live ? "live" : set[SET_MODE] == GRAINS ? "grains" : "tone", n, sizeof(n));
     mkdir("sounds", 0755);
     for (int i = 1; ; i++) { snprintf(p, sizeof(p), "sounds/%s-%d.wav", n, i); if (access(p, F_OK)) break; }
-    if (sound_wav(p, o)) { v.sounds++; say(0, "saved %s", p); nlog("saved a WAV, %.1f s", o->n / (double)RATE); }
+    if (sound_wav(p, o, !live)) { v.sounds++; say(0, "saved %s", p); nlog("saved a WAV, %.1f s", o->n / (double)RATE); }
     else { say(1, "couldn't save it: %s", errno ? strerror(errno) : "card full"); nlog("%s", v.toast); }
 }
 
@@ -196,7 +196,7 @@ int main(void)
 
     static Ports ports;
     static Scan s;
-    static char loose[CODE_MAX];
+    static char loose[CODE_MAX], naming[16];
     static Loop loop;
     pthread_t mk;
     settings_read();
@@ -298,7 +298,7 @@ held:;
             home = V_LIST;
             if (hit[B_B]) { home = V_SCAN; v.scanned = 0; GO(V_SCAN); }
         } else if (v.mode == V_CARD) {
-            int row = hit[B_DOWN] - hit[B_UP], turn = hit[B_RIGHT] - hit[B_LEFT], next = hit[B_R1] - hit[B_L1], rows = set[SET_MODE] == GRAINS ? 5 : 4;
+            int row = hit[B_DOWN] - hit[B_UP], turn = hit[B_RIGHT] - hit[B_LEFT], next = hit[B_R1] - hit[B_L1], rows = set[SET_MODE] == GRAINS ? 7 : 6;
             if (row) { v.row = (v.row + row + rows) % rows; dirty = 1; }
             if (turn && code) {
                 int i = SET_MODE + v.row, was_v = set[i];
@@ -307,18 +307,21 @@ held:;
             }
             if (next && v.n && !v.unsaved) {
                 int p = v.pos + next; p = p < 0 ? 0 : p >= v.n ? v.n - 1 : p;
-                if (p != v.pos) { v.pos = p; v.fresh = 0; SOUND_OF(chosen()->code); if (play_on()) hear = 0; since = T; dirty = 1; }
+                if (p != v.pos) { v.pos = p; v.fresh = 0; SOUND_OF(chosen()->code); if (play_on()) hear = 0; else play_live_forget(); since = T; dirty = 1; }
             }
             if (hit[B_X] && code) {
-                if (!ready) say(1, "still making it, try again");
-                else { say(0, "saving..."); v.age = (float)(T - since); view_draw(&v, &was, &ports); SDL_UpdateTexture(tex, NULL, screen, SW * 4); SDL_RenderCopy(ren, tex, NULL, &to); SDL_RenderPresent(ren); save_wav(code, &loop); }
+                Loop take;
+                int live = play_live(&take);
+                if (!live && !ready) say(1, "still making it, try again");
+                else { say(0, "saving..."); v.age = (float)(T - since); view_draw(&v, &was, &ports); SDL_UpdateTexture(tex, NULL, screen, SW * 4); SDL_RenderCopy(ren, tex, NULL, &to); SDL_RenderPresent(ren); save_wav(code, live ? &take : &loop, live); }
+                if (live) sound_free(&take);
                 dirty = 1;
             }
-            if (hit[B_SELECT] && k && !v.unsaved) { v.show_qr = 0; GO(V_SHOW); }
+            if (hit[B_START] && k) { v.show_qr = 0; hit[B_START] = 0; GO(V_SHOW); }
             if (hit[B_B]) { play_stop(); hear = -1; v.fresh = 0; GO(home); }
         } else if (v.mode == V_SHOW) {
             if (hit[B_LEFT] || hit[B_RIGHT]) { v.show_qr = !v.show_qr; dirty = 1; }
-            if (hit[B_B] || hit[B_A] || hit[B_SELECT]) { v.fresh = 0; GO(V_CARD); }
+            if (hit[B_B] || hit[B_A] || hit[B_START]) { v.fresh = 0; hit[B_START] = 0; GO(V_CARD); }
         } else if (v.mode == V_MENU) {
             int row = hit[B_DOWN] - hit[B_UP], turn = hit[B_RIGHT] - hit[B_LEFT];
             static const int OF[M_COUNT] = { SET_SKIN, SET_OUT, SET_DIRECT, SET_HEAR, SET_DIM, -1, -1, -1, -1 };
@@ -357,13 +360,23 @@ held:;
             } else say(1, "couldn't save the star: %s", keep_error());
             dirty = 1;
         }
+        if (hit[B_SELECT] && k && !v.unsaved && since < T && (v.mode == V_CARD || on_scan)) {       /* what is it? */
+            About a; about(k->code, &a);
+            const char *name = names_get(k->code);
+            if (name) say(0, "it's %s", name);
+            else if (a.sort == K_LINK || a.sort == K_WORDS || a.sort == K_OTHER) say(0, "it says it all already: no name to look up");
+            else if (!a.look) say(0, "no list knows numbers like this one");
+            else if (names_find_one(k->code)) { snprintf(naming, sizeof(naming), "%s", k->code); say(0, "asking the free lists over Wi-Fi..."); toast_until = T + 60; }
+            else say(0, "already asking, one moment");
+            dirty = 1;
+        }
         if (hit[B_SELECT] && v.mode == V_LIST) {
             int i = keep_undo();
             if (i >= 0) { v.tab = TAB_ALL; sift(); v.pos = keep_count() - 1 - i; since = T; say(0, "%04d is back", keep_get(i)->number); }
             else say(i == -2, i == -1 ? "nothing to bring back" : "couldn't bring it back");
             wipe_at = -100; dirty = 1;
         }
-        if (hit[B_START] && since < T && (v.mode == V_LIST || v.mode == V_CARD || v.mode == V_SCAN) && !v.unsaved) { play_stop(); hear = -1; GO(V_MENU); v.menu_at = 0; }
+        if (hit[B_START] && since < T && (v.mode == V_LIST || v.mode == V_SCAN) && !v.unsaved) { play_stop(); hear = -1; GO(V_MENU); v.menu_at = 0; }
 
         /* ---- what goes on by itself */
         if (made(&loop)) { ready = 1; other = 0; v.loop_no++; dirty = 1; if (hear >= 0) { play_loop(&loop, hear); hear = -1; } }
@@ -371,6 +384,12 @@ held:;
         play_tick(T);
         NamesInfo ni;
         if (names_tick(&ni)) dirty = 1;
+        if (naming[0] && !ni.busy) {
+            const char *name = names_get(naming);
+            if (name) { say(0, "it's %s", name); if (on_scan && v.mode == V_SCAN) { v.fresh = 1; since = T; } }
+            else if (ni.note[0]) say(1, "%s. Is Wi-Fi on?", ni.note); else say(0, "the lists don't know this one");
+            naming[0] = 0; dirty = 1;
+        }
         if (memcmp(&ni, &v.names, sizeof(ni))) { v.names = ni; dirty = 1; }
         if (v.mode == V_MENU && dirty) menu_fill();
         if (v.toast[0] && T > toast_until) { v.toast[0] = 0; dirty = 1; }
@@ -394,6 +413,17 @@ held:;
         if (rest != dimmed) { dimmed = rest; light_set(rest ? LIGHT_DIM : LIGHT_ON); }
 
         v.age = (float)(T - since);
+        /* the sticks bend whatever is playing */
+        float st[4];
+        in_stick(0, &st[0], &st[1]); in_stick(1, &st[2], &st[3]);
+        st[1] = -st[1]; st[3] = -st[3];
+        int bend = st[0] != 0 || st[1] != 0 || st[2] != 0 || st[3] != 0;
+        if (bend) touched = T;
+        if (memcmp(st, v.stick, sizeof(st)) && v.mode == V_CARD) dirty = 1;
+        memcpy(v.stick, st, sizeof(st));
+        if (playing) live_set(st[0], st[1], st[2], st[3]); else live_set(0, 0, 0, 0);
+        int ls = play_live_s();
+        if (ls != v.live_s) { v.live_s = ls; dirty = 1; }
         v.t = (float)fmod(T, 3600);
         int moving = drawn_age < VIEW_MOVING && (v.mode == V_BOOT || v.mode == V_LIST || v.mode == V_SCAN || v.mode == V_CARD);
         int head_moves = playing && (v.mode == V_CARD || on_scan) && !other;

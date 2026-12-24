@@ -10,6 +10,9 @@ void play_loop(const Loop *l, double seconds);  /* takes its own copy. Already p
 void play_stop(void);                            /* fades */
 int  play_on(void);
 float play_at(void);                             /* 0..1 through the loop */
+int  play_live(Loop *o);                         /* what was just played with the sticks, up to the last minute. 0: they weren't used. Free it */
+int  play_live_s(void);                          /* how long that is by now, 0: not used */
+void play_live_forget(void);
 void play_tick(double now);                      /* now and then, from the main loop */
 void play_removed(unsigned id);                  /* SDL says a sound card is gone */
 void play_out(int out, int direct);              /* direct: past the system's own mixer, if that stays quiet */

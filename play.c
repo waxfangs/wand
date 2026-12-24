@@ -14,6 +14,7 @@
 #include <unistd.h>
 #include <linux/input.h>
 #include "linemix.h"
+#include "live.h"
 #include "log.h"
 #include "play.h"
 #include "volkeys.h"
@@ -30,6 +31,10 @@ static long long left;                           /* frames until it fades by its
 static float level;                              /* the volume, gliding */
 static volatile float want_level;
 static volatile int at_end;
+/* everything played since it started, for when the sticks were used: the last minute of it */
+#define TAKE (60 * RATE)
+static float *take;
+static volatile int take_w, take_n, take_live, take_hold;
 
 static SDL_AudioDeviceID dev;
 static int vol = 9, choice, direct, dongle, jack_was = -2, have_audio, failed;
@@ -42,28 +47,32 @@ static void callback(void *u, Uint8 *stream, int len)
     float *o = (float *)stream;
     int n = len / (int)(2 * sizeof(float));
     for (int i = 0; i < n; i++) {
-        float l = 0, r = 0;
+        float l = 0, r = 0, speed = live_speed();
         if (cur.s) {
-            int p = (int)pos;
-            float g = cur.gain;
+            int p = (int)pos, q = p + 1 < cur.n ? p + 1 : 0;
+            float g = cur.gain, f = (float)(pos - p);
             if (melt > 0) g *= 1 - (float)melt / MELT;
-            l = cur.s[2 * p] * g; r = cur.s[2 * p + 1] * g;
-            if (++pos >= cur.n) pos = 0;
+            l = (cur.s[2 * p] * (1 - f) + cur.s[2 * q] * f) * g; r = (cur.s[2 * p + 1] * (1 - f) + cur.s[2 * q + 1] * f) * g;
+            pos += speed;
+            while (pos >= cur.n) pos -= cur.n;
         }
         if (melt > 0) {
             if (old.s) {
                 int p = (int)old_pos;
                 float g = old.gain * (float)melt / MELT;
                 l += old.s[2 * p] * g; r += old.s[2 * p + 1] * g;
-                if (++old_pos >= old.n) old_pos = 0;
+                old_pos += speed;
+                while (old_pos >= old.n) old_pos -= old.n;
             }
             melt--;
         }
+        live_run(&l, &r);
+        if (take && !take_hold && !stopping) { take[2 * take_w] = l; take[2 * take_w + 1] = r; take_w = take_w + 1 < TAKE ? take_w + 1 : 0; if (take_n < TAKE) take_n++; }
         if (left > 0 && --left == 0) stopping = 1;
         float to = stopping ? 0 : want_level;
         level += (to - level) * (stopping ? .0006f : .002f);
         if (stopping && level < .0004f) { level = 0; at_end = 1; }
-        o[2 * i] = l * level; o[2 * i + 1] = r * level;
+        o[2 * i] = live_soft(l * level); o[2 * i + 1] = live_soft(r * level);
     }
 }
 
@@ -174,6 +183,7 @@ void play_close(void)
 {
     if (dev && cur.s) { stopping = 1; SDL_Delay(120); }
     all_quiet();
+    free(take); take = NULL;
     line_mix_restore();
     volkeys_close();
 }
@@ -193,6 +203,7 @@ void play_loop(const Loop *l, double seconds)
     cur = t;
     melt = old.s ? MELT : 0;
     stopping = 0; at_end = 0;
+    if (!going) { live_reset(); if (!take) take = malloc((size_t)TAKE * 2 * sizeof(float)); take_w = take_n = take_live = 0; }
     if (!going || seconds > 0) left = seconds > 0 ? (long long)(seconds * RATE) : -1;
     if (dev) SDL_UnlockAudioDevice(dev);
     forget(&was);
@@ -200,6 +211,26 @@ void play_loop(const Loop *l, double seconds)
 }
 void play_stop(void) { if (dev) { SDL_LockAudioDevice(dev); stopping = 1; SDL_UnlockAudioDevice(dev); } }
 int play_on(void) { return dev && cur.s && !stopping; }
+int play_live_s(void) { return take_live ? (take_n + RATE / 2) / RATE : 0; }
+void play_live_forget(void) { take_live = 0; }
+int play_live(Loop *o)
+{
+    memset(o, 0, sizeof(*o));
+    if (!take || !take_live || take_n < RATE / 10) return 0;
+    take_hold = 1;
+    SDL_Delay(30);                               /* the callback is past it now */
+    int n = take_n, from = n < TAKE ? 0 : take_w;
+    float peak = 1e-6f;
+    if ((o->s = malloc((size_t)n * 2 * sizeof(float)))) {
+        o->n = n; o->gain = 1; o->cycle = n;
+        for (int i = 0, j = from; i < n; i++) { for (int c = 0; c < 2; c++) { float v = o->s[2 * i + c] = take[2 * j + c]; if (fabsf(v) > peak) peak = fabsf(v); } if (++j == TAKE) j = 0; }
+        for (int i = 0; i < n * 2; i++) o->s[i] *= .7f / peak;
+        for (int i = 0; i < RATE / 100 && i < n; i++) for (int c = 0; c < 2; c++) o->s[2 * (n - 1 - i) + c] *= i / (RATE / 100.f);      /* no click where it's cut */
+    }
+    take_w = take_n = take_live = 0;             /* the next take starts here */
+    take_hold = 0;
+    return o->s != NULL;
+}
 float play_at(void)
 {
     if (!dev || !cur.s) return 0;
@@ -210,6 +241,7 @@ float play_at(void)
 
 void play_tick(double now)
 {
+    if (live_moved() && dev && cur.s && !stopping) take_live = 1;
     if (!dev) return;
     if (at_end) { all_quiet(); idle_since = now; return; }      /* the sound card sleeps when nothing plays */
     if (now - looked < 1.5) return;
