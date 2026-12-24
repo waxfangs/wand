@@ -243,6 +243,7 @@ int main(void)
             wipe_at = -100; v.toast[0] = 0; touched = T;
             if (play_on() || set[SET_HEAR]) hear = 5;
             SOUND_OF(s.code);
+            if (s.torn) say(1, "some letters were lost, scan it again");
             GO(V_CARD);
         }
 

@@ -8,6 +8,7 @@
 #include <dirent.h>
 #include <poll.h>
 #include <pthread.h>
+#include <sched.h>
 #include <time.h>
 #include <sys/ioctl.h>
 #include <linux/input.h>
@@ -19,7 +20,7 @@
 #define QUIET 300                        /* ms without a key: that was the whole code, even without an Enter */
 #define AFTER 120                        /* ms after an Enter: a QR code can have lines in it, so an Enter only ends it if nothing follows */
 
-typedef struct { int fd, id, shift, caps, n, ended; char name[80], buf[CODE_MAX]; double last; } Dev;
+typedef struct { int fd, id, shift, caps, n, ended, torn; char name[80], buf[CODE_MAX]; double last; } Dev;
 static Dev dev[NDEV];
 static int ndev;
 static Scan q[NQ];
@@ -52,7 +53,8 @@ static char letter(int k, int shift, int caps)
 
 static void finish(Dev *d)
 {
-    int a = 0, n = d->n;
+    int a = 0, n = d->n, torn = d->torn;
+    d->torn = 0;
     d->n = d->ended = 0;
     while (a < n && strchr(" \n\t", d->buf[a])) a++;
     while (n > a && strchr(" \n\t", d->buf[n - 1])) n--;
@@ -60,7 +62,7 @@ static void finish(Dev *d)
     pthread_mutex_lock(&lock);
     if (qn < NQ) {
         Scan *s = &q[(qhead + qn++) % NQ];
-        memcpy(s->code, d->buf + a, (size_t)(n - a)); s->code[n - a] = 0;
+        memcpy(s->code, d->buf + a, (size_t)(n - a)); s->code[n - a] = 0; s->torn = torn;
     } else nlog("scans are coming in too fast, one was missed");
     pthread_mutex_unlock(&lock);
 }
@@ -156,6 +158,9 @@ static void *listen_to(void *x)
 {
     (void)x;
     double looked = -10;
+    struct sched_param sp = { 0 };
+    sp.sched_priority = 20;                      /* a scanner types fast, and Linux only holds a few letters for us */
+    pthread_setschedparam(pthread_self(), SCHED_FIFO, &sp);
     while (running) {
         double now = clock_s(CLOCK_MONOTONIC);
         if (now - looked >= 1) { looked = now; look(); }
@@ -171,7 +176,7 @@ static void *listen_to(void *x)
                 while ((n = read(dev[i].fd, e, sizeof(e))) > 0)
                     for (int k = 0; k < (int)(n / (ssize_t)sizeof(e[0])); k++) {
                         if (e[k].type == EV_KEY) key(&dev[i], e[k].code, e[k].value);
-                        else if (e[k].type == EV_SYN && e[k].code == SYN_DROPPED) nlog("some keys were lost");
+                        else if (e[k].type == EV_SYN && e[k].code == SYN_DROPPED) { nlog("some keys were lost"); dev[i].torn = 1; dev[i].shift = 0; }
                     }
                 if (n < 0 && errno != EAGAIN && errno != EINTR) lost = 1;
             } else if (p[i].revents & (POLLHUP | POLLERR | POLLNVAL)) lost = 1;

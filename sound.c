@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include "about.h"
 #include "sound.h"
+/* only powf and friends in here: the double pow, exp and log need a newer system than the Brick's */
 
 unsigned char *sound_bars(const char *code, int *n, int *modules, int *striped)
 {
@@ -28,7 +29,7 @@ unsigned char *sound_bars(const char *code, int *n, int *modules, int *striped)
     return w;
 }
 
-double sound_hz(const Knobs *k) { return 55 * pow(2, k->pitch / 12.); }
+double sound_hz(const Knobs *k) { return 55 * powf(2, k->pitch / 12.f); }
 
 /* ---------- the wave: black pushes out, white pulls in ---------- */
 
@@ -154,7 +155,7 @@ static int make_tone(const Wave *w, const Knobs *k, Loop *o)
 static int make_grains(const Wave *w, const unsigned char *bars, int n, const Knobs *k, Loop *o)
 {
     static const double RATIO[5] = { 1, 2, 1, 1.5, .5 };
-    double unit = .008 * pow(1.36, k->size) * RATE, len = unit * w->n, most = (double)LONGEST * RATE;
+    double unit = .008 * powf(1.36f, k->size) * RATE, len = unit * w->n, most = (double)LONGEST * RATE;
     if (len > most) len = most;
     o->n = (int)(len + .5); o->cycle = o->n;
     o->s = calloc((size_t)o->n * 2, sizeof(float));

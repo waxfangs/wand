@@ -58,7 +58,8 @@ jobs:
         run: |
           readelf -h dist/Apps/WAND/wand | grep Machine
           readelf -d dist/Apps/WAND/wand | grep NEEDED
-          echo "newest glibc: $(objdump -T dist/Apps/WAND/wand 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
+          V=$(readelf -V dist/Apps/WAND/wand | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1); echo "newest glibc: $V"
+          test "$(printf '%s\nGLIBC_2.27\n' "$V" | sort -V | tail -1)" = GLIBC_2.27     # the Brick's is older than 2.29
       - name: Pack it
         run: mkdir -p pack && cp -r dist/Apps README.txt pack/ && cd pack && zip -qr ../WAND.zip . && unzip -l ../WAND.zip
       - name: Put it on the Releases page

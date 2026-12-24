@@ -4,7 +4,7 @@
 #ifndef SCAN_H
 #define SCAN_H
 #define CODE_MAX 4300                    /* the most a QR code can hold in letters */
-typedef struct { char code[CODE_MAX]; } Scan;
+typedef struct { char code[CODE_MAX]; int torn; } Scan;   /* torn: some letters were lost on the way */
 typedef struct { int found; char name[80]; long keys; int odd, error; } ScanInfo;    /* keys: key presses so far; odd: the last key it couldn't read as a letter */
 int  scan_start(void);
 int  scan_next(Scan *s);                 /* 1: here's one */

@@ -98,8 +98,8 @@ int main(int argc, char **argv)
     CHECK(keep_seen("5000159407236") == 2);
     /* the biggest QR code there is */
     { static char huge[CODE_MAX]; for (int k = 0; k < 4296; k++) huge[k] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"[k * 7 % 36];
-      for (int k = 0; k < 4296; k += 40) { char c[41]; snprintf(c, sizeof(c), "%.40s", huge + k); type(c, 0); if (real) usleep(20000); }
-      tap(KEY_ENTER); CHECK(wait_scan(&s) && !strcmp(s.code, huge)); CHECK(keep_add(&s) == ++n); }
+      for (int k = 0; k < 4296; k++) { char c[2] = { huge[k], 0 }; type(c, 0); if (real) usleep(1500); }     /* a very fast scanner */
+      tap(KEY_ENTER); CHECK(wait_scan(&s) && !strcmp(s.code, huge) && !s.torn); CHECK(keep_add(&s) == ++n); }
     /* thirty in a row, five a second */
     for (int k = 0; k < 30; k++) { char c[30]; snprintf(c, sizeof(c), "FAST%08d", k * 7919); type(c, 1); usleep(200000); }
     for (int k = 0; k < 30; k++) { char c[30]; snprintf(c, sizeof(c), "FAST%08d", k * 7919); CHECK(wait_scan(&s) && !strcmp(c, s.code)); CHECK(keep_add(&s) == ++n); }
