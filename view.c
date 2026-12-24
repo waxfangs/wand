@@ -122,8 +122,9 @@ static void head(const View *v, const ScanInfo *s, const char *title)
     if (s->found) snprintf(t, sizeof(t), "%.44s", s->name); else snprintf(t, sizeof(t), "no scanner");
     g_text(66, 72, T_SMALL, s->found ? SOFT : HOT, 1, t);
     if (v->names.busy) snprintf(t, sizeof(t), "finding names %d/%d", v->names.done, v->names.total);
+    else if (v->battery >= 0) snprintf(t, sizeof(t), "%d kept   battery %d%%%s", keep_count(), v->battery, v->charging ? "+" : "");
     else snprintf(t, sizeof(t), "%d kept", keep_count());
-    right(SW - 40, 72, T_SMALL, v->names.busy ? HOT : SOFT, t);
+    right(SW - 40, 72, T_SMALL, v->names.busy || (v->battery >= 0 && v->battery <= 10 && !v->charging) ? HOT : SOFT, t);
     line(40, 108, SW - 80, DIM);
 }
 static void foot(const char *s) { line(40, 708, SW - 80, DIM); centre(722, T_SMALL, SOFT, s); }
@@ -141,15 +142,15 @@ static void prompt(const View *v)
 static void facts(const Kept *k, int x, int y, int step, int most)
 {
     About a; char t[80];
-    about(k->code, &a);
+    names_about(k->code, &a);
     g_text(x, y, T_MID, HOT, 1, a.kind);
     if (k->star) g_text(x + g_text_w(T_MID, a.kind) + 20, y, T_MID, PALE, 1, "*");
-    cut(t, a.more, most);
-    g_text(x, y + 44, T_SMALL, MAIN, 1, t);
-    if (!k->number) return;
+    y += 40;
+    cut(t, a.more, most); g_text(x, y, T_SMALL, MAIN, 1, t); y += step;
+    if (a.place && strcmp(a.place, a.more)) { cut(t, a.place, most); g_text(x, y, T_SMALL, MAIN, 1, t); y += step; }
     int n = keep_seen(k->code);
     if (n > 1) snprintf(t, sizeof(t), "%s  x%d", k->date, n); else snprintf(t, sizeof(t), "%s", k->date);
-    g_text(x, y + 44 + step, T_SMALL, SOFT, 1, t);
+    g_text(x, y, T_SMALL, SOFT, 1, t);
 }
 
 /* ---------- the scan page ---------- */
@@ -237,7 +238,7 @@ static void draw_scan(const View *v, const ScanInfo *s)
         if (v->session) snprintf(t, sizeof(t), "%d this time, %d new", v->session, v->session_new); else snprintf(t, sizeof(t), s->found ? "point at a barcode and squeeze" : "it goes in the back, through the dongle");
         centre(548, T_MID, SOFT, t);
         if (v->toast[0]) prompt(v);
-        foot("B vault   START menu   L2/R2 volume   MENU x2 leave");
+        foot(keep_count() ? "A last one   X surprise me   B vault   START menu   L2/R2 volume" : "B vault   START menu   L2/R2 volume   MENU x2 leave");
         return;
     }
     draw_caught(v, code);
@@ -245,11 +246,11 @@ static void draw_scan(const View *v, const ScanInfo *s)
     float age = v->fresh ? v->age : 9;
     big(name ? name : code, 414, 124, age, v->unsaved ? HOT : PALE);
     if (name) { cut(t, code, 40); centre(540, T_SMALL, DIM, t); }
-    About a; about(code, &a);
+    About a; names_about(code, &a);
     if (!v->unsaved) {
         int seen = keep_seen(code);
-        char l[60]; cut(l, a.more, 30);
-        if (seen > 1) snprintf(t, sizeof(t), "SEEN %d TIMES", seen); else snprintf(t, sizeof(t), "NEW FIND");
+        char l[60]; cut(l, a.more, 34);
+        if (seen > 1) snprintf(t, sizeof(t), "SEEN %d TIMES", seen); else { snprintf(t, sizeof(t), "%s", v->tag); if (!strncmp(t, "FIRST", 5) && a.place && !strcmp(a.place, a.more)) l[0] = 0; }
         int w = g_text_w(T_MID, t) + 28;
         if (seen > 1) box(40, 580, w, 48, SOFT); else g_rect(40, 580, w, 48, v->fresh && v->age < 1.3f && (int)(v->age * 8) & 1 ? PALE : MAIN, 1);
         g_text(54, 587, T_MID, seen > 1 ? SOFT : NIGHT, 1, t);
@@ -263,12 +264,12 @@ static void draw_scan(const View *v, const ScanInfo *s)
         g_text(40, 587, T_MID, HOT, 1, "NOT SAVED");
         snprintf(t, sizeof(t), "%.34s: check the card, scan again", keep_error()); g_text(260, 595, T_SMALL, HOT, 1, t);
     }
-    foot(v->unsaved ? "A play   B vault" : v->playing ? "A stop  X shape, save  Y star  SELECT name  B vault  START menu" : "A play  X shape, save  Y star  SELECT name  B vault  START menu");
+    foot(v->unsaved ? "A play   X save WAV   B vault" : v->playing ? "A stop  X save WAV  Y star  SELECT name  D-pad shape it  B vault" : "A play  X save WAV  Y star  SELECT name  D-pad shape it  B vault");
 }
 
 /* ---------- the list ---------- */
 
-static const char *const TAB_NAME[TAB_COUNT] = { "All", "Stars", "Products", "Books", "Other" };
+static const char *const TAB_NAME[TAB_COUNT] = { "All", "Stars", "Products", "Books", "Music", "Other" };
 
 static void draw_list(const View *v, const ScanInfo *s)
 {
@@ -284,9 +285,9 @@ static void draw_list(const View *v, const ScanInfo *s)
     }
     if (!v->n) {
         centre(330, T_BIG, MAIN, v->tab == TAB_ALL ? "The vault is empty" : "Nothing here yet");
-        centre(430, T_MID, SOFT, v->tab == TAB_STARS ? "press Y on a scan to star it" : s->found ? "scan something" : "plug in the scanner");
+        centre(430, T_MID, SOFT, v->tab == TAB_STARS ? "press Y on a scan to star it" : v->tab == TAB_MUSIC ? "press SELECT on a record or tape to find out" : s->found ? "scan something" : "plug in the scanner");
         prompt(v);
-        foot("< > tabs   SELECT undo   B scan   START menu");
+        foot("< > tabs   B scan   START menu   MENU x2 leave");
         return;
     }
     const int rows = 13;
@@ -310,11 +311,20 @@ static void draw_list(const View *v, const ScanInfo *s)
     if (k) {
         box(656, 172, 328, 150, DEEP);
         draw_bars(k->code, 672, 202, 296, 90, MAIN, v->age / .4f);
-        facts(k, 656, 346, 36, 23);
-        if (names_get(k->code)) { cut(t, k->code, 23); g_text(656, 470, T_SMALL, DIM, 1, t); }
+        facts(k, 656, 340, 32, 23);
+        if (names_get(k->code)) {                        /* the whole name, over as many lines as it needs, its number, and who said so */
+            const char *nm = names_get(k->code); int y = 500, len = (int)strlen(nm);
+            for (int i = 0; i < len && y < 590; y += 28) {
+                int to = 23; if (len - i > to) { while (to > 8 && nm[i + to] != ' ') to--; if (to == 8) to = 23; }
+                snprintf(t, sizeof(t), "%.*s", to, nm + i); g_text(656, y, T_SMALL, PALE, 1, t);
+                i += to; while (nm[i] == ' ') i++;
+            }
+            cut(t, k->code, 23); g_text(656, 596, T_SMALL, DIM, 1, t);
+            g_text(656, 624, T_SMALL, DIM, 1, names_from(k->code));
+        }
     }
     prompt(v);
-    foot("A open   Y star   X wipe   SELECT undo   < > tabs   B scan   START");
+    foot("A open  Y star  X wipe  SELECT name  < > tabs  B scan  START menu");
 }
 
 /* ---------- one code, and its sound ---------- */
@@ -387,7 +397,7 @@ static void draw_card(const View *v, const ScanInfo *s)
     if (name) { big(name, 116, 92, 9, PALE); cut(t, k->code, 40); centre(214, T_SMALL, DIM, t); }
     else big(k->code, 116, 130, 9, PALE);
     draw_wave(v, 40, 258, 944, 168);
-    facts(k, 40, 440, 30, 30);
+    facts(k, 40, 438, 27, 31);
     pad(40, 562, v->stick[0], v->stick[1], "slow/fast", "up thin", "down dark");
     pad(256, 562, v->stick[2], v->stick[3], "stutter", "up echo", "down crush");
     double hz = sound_hz(&v->k);
@@ -412,7 +422,7 @@ static void draw_card(const View *v, const ScanInfo *s)
         g_disc(50, 684, (int)(v->t * 3) & 1 ? 7 : 4, HOT, 1); g_text(68, 670, T_SMALL, HOT, 1, t);
     }
     else { snprintf(t, sizeof(t), "%d of %d", v->pos + 1, v->n); g_text(42, 670, T_SMALL, DIM, 1, t); }
-    foot(v->playing ? "A stop  X save WAV  Y star  L1/R1 next  SELECT name  START code  B" : "A play  X save WAV  Y star  L1/R1 next  SELECT name  START code  B");
+    foot(v->playing ? "A stop  X save WAV  Y star  SELECT name  L1/R1 next  START menu  B" : "A play  X save WAV  Y star  SELECT name  L1/R1 next  START menu  B");
 }
 
 /* black on white, as big as it goes: for scanning the Brick itself */
@@ -435,7 +445,7 @@ static void draw_show(const View *v)
     } else centre(340, T_MID, ink, "Too long to show");
     cut(t, k->code, 45);
     centre(650, T_SMALL, ink, t);
-    centre(716, T_SMALL, RGB(0x777777), n && qr ? "< > stripes or QR     B back" : "B back");
+    centre(716, T_SMALL, RGB(0x777777), n && qr ? "< > stripes or QR     L1/R1 next     B back" : "L1/R1 next     B back");
 }
 
 /* ---------- the collection ---------- */
@@ -455,7 +465,7 @@ static void draw_stats(const View *v, const ScanInfo *s)
         if (before) continue;
         diff++;
         if (seen > best) { best = seen; most = k->code; }
-        about(k->code, &a);
+        names_about(k->code, &a);
         kinds[a.sort]++;
         named += names_get(k->code) != NULL;
         if (a.place) { int j = 0; while (j < np && strcmp(place[j].name, a.place)) j++; if (j == np && np < 100) { place[np].name = a.place; place[np++].n = 0; } if (j < np) place[j].n++; }
@@ -470,10 +480,10 @@ static void draw_stats(const View *v, const ScanInfo *s)
         g_text(x + 112 - g_text_w(T_BIG, t) / 2, 134, T_BIG, PALE, 1, t);
         g_text(x + 112 - g_text_w(T_SMALL, top[i].l) / 2, 214, T_SMALL, SOFT, 1, top[i].l);
     }
-    static const char *const KIND[K_COUNT] = { "Products", "Books", "Links", "Words", "Numbers", "Cards etc" };
+    static const char *const KIND[K_COUNT] = { "Products", "Books", "Music", "Links", "Words", "Numbers", "Cards etc" };
     g_text(40, 280, T_SMALL, HOT, 1, "WHAT");
     for (int i = 0; i < K_COUNT; i++) {
-        int y = 318 + i * 34;
+        int y = 316 + i * 30;
         g_text(40, y, T_SMALL, kinds[i] ? MAIN : DIM, 1, KIND[i]);
         g_rect(186, y + 6, 200, 14, DEEP, 1);
         if (diff && kinds[i]) { int w = 200 * kinds[i] / diff; g_rect(186, y + 6, w < 4 ? 4 : w, 14, MAIN, 1); }
@@ -489,7 +499,7 @@ static void draw_stats(const View *v, const ScanInfo *s)
         snprintf(t, sizeof(t), "%d", place[i].n);
         right(984, y, T_SMALL, PALE, t);
     }
-    int y = 546;
+    int y = 552;
     line(40, y - 14, SW - 80, DEEP);
     snprintf(t, sizeof(t), "Newest day: %s, %d found", n ? day : "-", today); g_text(40, y, T_SMALL, SOFT, 1, t);
     if (best > 1) { char c[40]; cut(c, names_get(most) ? names_get(most) : most, 32); snprintf(t, sizeof(t), "Most scanned: %s, %d times", c, best); } else snprintf(t, sizeof(t), "Most scanned: nothing twice yet");
@@ -506,18 +516,18 @@ static void draw_menu(const View *v, const ScanInfo *s)
     char t[90];
     head(v, s, "MENU");
     for (int i = 0; i < v->menu_n; i++) {
-        int y = 136 + i * 46, on = i == v->menu_at;
-        if (on) g_rect(34, y - 6, SW - 68, 40, MAIN, 1);
+        int y = 122 + i * 35, on = i == v->menu_at;
+        if (on) g_rect(34, y - 4, SW - 68, 34, MAIN, 1);
         g_text(50, y, T_SMALL, on ? NIGHT : MAIN, 1, v->menu[i].label);
         right(SW - 50, y, T_SMALL, on ? NIGHT : PALE, v->menu[i].value);
     }
-    if (v->names.busy || v->names.note[0]) {
-        if (v->names.busy) snprintf(t, sizeof(t), "Asking the free lists: %d of %d, %d found", v->names.done, v->names.total, v->names.found);
-        else snprintf(t, sizeof(t), "Names stopped: %.40s", v->names.note);
-        g_text(50, 626, T_SMALL, HOT, 1, t);
+    if (v->toast[0]) prompt(v);
+    else if (v->names.busy || v->names.note[0]) {
+        if (v->names.busy) snprintf(t, sizeof(t), "asking the free lists: %d of %d, %d found", v->names.done, v->names.total, v->names.found);
+        else snprintf(t, sizeof(t), "last time: %.50s", v->names.note);
+        g_text(42, 670, T_SMALL, HOT, 1, t);
     }
-    prompt(v);
-    foot("up/down choose   < > change   A open   B back");
+    foot("up/down choose   < > change   A do it   B back");
 }
 
 static void draw_ports(const View *v, const ScanInfo *s, const Ports *p)
@@ -530,6 +540,23 @@ static void draw_ports(const View *v, const ScanInfo *s, const Ports *p)
     if (s->error) snprintf(t + strlen(t), sizeof(t) - strlen(t), "   error: %d", s->error);
     g_text(40, 640, T_SMALL, SOFT, 1, t);
     foot("B back");
+}
+
+static void draw_help(const View *v, const ScanInfo *s)
+{
+    static const char *const H[][2] = {
+        { "EVERYWHERE", "" }, { "L2/R2", "volume" }, { "START", "menu" }, { "B", "back; also between SCAN and the vault" }, { "MENU x2", "leave" },
+        { "WITH A CODE", "" }, { "A", "play, stop" }, { "X", "save a WAV: the loop, or what you played" }, { "Y", "star" }, { "SELECT", "ask the free lists what it is" },
+        { "D-pad", "shape the sound" }, { "L1/R1", "next code" }, { "Sticks", "bend it while it plays" },
+        { "IN THE VAULT", "" }, { "A", "open" }, { "X x2", "wipe; SELECT right after brings it back" }, { "< >", "tabs" }, { "L1/R1", "a page up or down" } };
+    head(v, s, "BUTTONS");
+    int y = 120;
+    for (int i = 0; i < 18; i++) {
+        if (!H[i][1][0]) { y += i ? 8 : 0; g_text(40, y, T_SMALL, HOT, 1, H[i][0]); }
+        else { g_text(64, y, T_SMALL, PALE, 1, H[i][0]); g_text(210, y, T_SMALL, MAIN, 1, H[i][1]); }
+        y += 31;
+    }
+    foot("scan any time, on any page     B back");
 }
 
 /* every line of it is true */
@@ -562,6 +589,7 @@ void view_draw(const View *v, const ScanInfo *s, const Ports *p)
     case V_STATS: draw_stats(v, s); break;
     case V_MENU: draw_menu(v, s); break;
     case V_PORTS: draw_ports(v, s, p); break;
+    case V_HELP: draw_help(v, s); break;
     default: draw_list(v, s);
     }
     if (v->cant && (v->mode == V_LIST || v->mode == V_SCAN)) { g_rect(34, 664, 590, 34, HOT, 1); g_text(42, 668, T_SMALL, NIGHT, 1, "THE CARD CAN'T BE WRITTEN"); }

@@ -7,7 +7,7 @@ CFLAGS += -mcpu=cortex-a53
 endif
 SDLCFG ?= sdl2-config
 CORE    = scan.c keep.c about.c sound.c names.c net.c qr.c ports.c view.c gfx.c log.c
-APP     = main.c input.c play.c live.c linemix.c volkeys.c light.c
+APP     = main.c input.c play.c live.c battery.c linemix.c volkeys.c light.c
 # names over Wi-Fi: Mbed TLS goes inside the app (make TLS=1)
 ifdef TLS
 CFLAGS += -DWITH_TLS

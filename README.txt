@@ -1,18 +1,22 @@
-BARCODE VAULT 0.5 (the WAND app)
+BARCODE VAULT 0.6 (the WAND app)
 Scan barcodes and QR codes with a USB scanner, keep them, and hear them.
 
   Copy the Apps folder onto the Brick's SD card, over the old one. What you've scanned stays.
   Scan any time, on any screen.
 
+The buttons mean the same everywhere. START, "Buttons" shows them on the Brick.
+
+EVERYWHERE    L2/R2 volume     START menu     B back, and between SCAN and the vault     MENU twice leave
+WITH A CODE   A play or stop     X save a WAV     Y star     SELECT what is it? (Wi-Fi)
+              D-pad: up/down pick a knob, left/right turn it     L1/R1 next one
 SCAN          the first page. Scan something and it's saved.
-              A play or stop     X shape the sound, save a WAV     Y star     B the vault
-              SELECT what is it? (needs Wi-Fi)
-THE VAULT     up/down choose     left/right tabs     L1/R1 a page
-              A open     Y star     X twice wipe     SELECT bring back the last one wiped     B back to SCAN
-              START menu     MENU twice leave
-ONE CODE      A play or stop     X save a WAV     Y star     L1/R1 next one
-              up/down pick a knob     left/right turn it
-              SELECT what is it? (needs Wi-Fi)     START show the code big, to scan off the screen     B back
+              While it waits: A the last one again     X surprise me, any one from the vault
+THE VAULT     up/down choose     left/right tabs     L1/R1 a page     A open
+              X twice wipe, and SELECT right after brings it back (or later: START, "Bring back the last one wiped")
+START         with a code on screen you also get: show it big (to scan it off the Brick),
+              roll the knobs (chance picks them), knobs back to plain
+              Scans are silent until you press A. "Play each scan by itself" changes that.
+              When the screen has dimmed, the first press only wakes it.
 THUMBSTICKS   while a sound plays. Let go and it's the plain sound again.
               left:  sideways slower and faster, like tape. Down dark, up thin
               right: sideways stutter, shorter the further you push (to the left it's backwards). Up echo, down crush
@@ -36,10 +40,17 @@ NO SOUND?     START, "Sound goes to": pick the speaker, the bottom jack or the d
               Brick still silent? Change "Brick sound route" and try again.
               If you pull out headphones or a dongle while it plays, it goes quiet on purpose.
 
-NAMES         SELECT on a code asks about that one. START, "Find names" asks about all of them. At home, on Wi-Fi. It asks Open Food Facts (and its sister lists for cosmetics,
-              pet food and other things) and Open Library what a number is called, one every few seconds, and keeps
-              the answer. Only product and book numbers are sent, and only when you ask. Many things won't be known.
+NAMES         SELECT on a code asks about that one. START, "Find all the names" asks about the rest, slowly.
+              It asks these free lists, one after another, until one knows:
+                Open Food Facts and its sisters   food, cosmetics, pet food, other things
+                MusicBrainz                       records, CDs, tapes
+                Open Library                      books
+                openFDA                           US medicine
+                UPCitemdb                         shop goods in general, 100 questions a day
+              Details come along: the year and label of a record, the publisher of a book, how big a chocolate bar is.
+              Only product and book numbers are sent, and only when you ask. Many things won't be known.
               Thanks to the people who fill those lists. Open Food Facts data is under the Open Database License.
+              What the lists say can be wrong. Never go by it for medicine.
 
 WHAT IT KEEPS The day of each scan, not the time. Never where you are. Links are only kept, never opened.
               scans.txt, names.txt and settings.txt are plain text. Wiped ones are in wiped.txt.

@@ -34,6 +34,7 @@ static void step(double dt)
         else if (!strcmp(w, "dongle")) cards(1); else if (!strcmp(w, "undongle")) cards(0);
         else if (!strcmp(w, "stick")) sscanf(v, "%f %f %f %f", st, st + 1, st + 2, st + 3);
         else if (!strcmp(w, "wait")) usleep(atoi(v) * 1000);
+        else if (!strcmp(w, "say")) printf("%.1f --- %s\n", t, v);
         else for (int i = 0; i < B_COUNT; i++) { if (!strcmp(w, B[i])) hits[i]++; if (!strcmp(w, "hold") && !strcmp(v, B[i])) held[i] = 1; if (!strcmp(w, "drop") && !strcmp(v, B[i])) held[i] = 0; }
     }
 }
@@ -41,9 +42,13 @@ static void step(double dt)
 int net_get(const char *host, const char *path, char *body, int size, int *status, char *moved, int msize, char *why, int wsize)
 {
     (void)msize; moved[0] = 0; *status = 200;
-    if (t > 60) { snprintf(why, (size_t)wsize, "no internet"); return 0; }
-    printf("asked %s%.40s\n", host, path);
-    snprintf(body, (size_t)size, strstr(path, "5000159407236") ? "{\"product\":{\"brands\":\"Mars\",\"product_name\":\"Mars bar\"}}" : "{\"product\":{}}");
+    if (t > 100) { snprintf(why, (size_t)wsize, "no internet"); return 0; }
+    printf("asked %s%.52s\n", host, path);
+    const char *r = "{}";
+    if (strstr(host, "food") && strstr(path, "5000159407236")) r = "{\"product\":{\"brands\":\"Mars\",\"categories\":\"Snacks, Sweet snacks, Chocolate bars\",\"product_name\":\"Mars bar\",\"quantity\":\"51 g\"}}";
+    if (strstr(host, "musicbrainz") && strstr(path, "602537479870")) r = "{\"count\":1,\"releases\":[{\"id\":\"x\",\"title\":\"Quiet Machines for Empty Rooms\",\"artist-credit\":[{\"name\":\"Fern Ovens\"}],\"date\":\"1997-03-02\",\"label-info\":[{\"label\":{\"id\":\"y\",\"name\":\"Damp Records\"}}],\"media\":[{\"format\":\"Cassette\"}]}]}";
+    if (strstr(host, "upcitemdb") && strstr(path, "012345678905")) *status = 429;
+    snprintf(body, (size_t)size, "%s", r);
     return 1;
 }
 Uint64 SDL_GetPerformanceCounter(void) { return (Uint64)(t * 1e6 + 1e9); } Uint64 SDL_GetPerformanceFrequency(void) { return 1000000; }

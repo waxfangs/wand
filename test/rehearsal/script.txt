@@ -1,95 +1,139 @@
 0.8 shot boot
 2.5 shot unplugged
 3 scan 5000159407236
-3.4 shot crack
 5 shot scanned
 5.5 a
 6 r2
 6.1 r2
 7 shot scanplay
-8 x
-8.6 shot tone
-11 down
-11.2 down
-11.4 hold right
-12 drop right
-13 shot warm
-13.2 up
-13.4 up
-13.6 right
-14.5 shot grains
-15 dongle
-18 x
-18.6 shot saved
-19 y
-19.5 undongle
-22 a
-22.1 stick -0.7 0 0 0
-22.6 stick 0 0.8 0 0
-23 stick 0 -0.9 0.6 0
-23.3 shot sticks
-23.7 stick 0.8 0 -0.9 1
-24.4 stick 1 -1 1 -1
-25 stick 0 0 0 0
-25.6 x
-26.2 shot live
-26.4 a
-27 select
-28.5 shot named
-29 start
-30 shot stripes
-30.2 left
-30.5 shot qr
-31 b
-31.5 b
-31.8 shot backscan
-32 scan https://example.org/moss?x=1
-33.5 shot link
-34 scan 5000159407236
-35.5 shot seen
-36 b
-36.6 shot list
-37 x
-37.5 x
-38 shot wiped
-38.3 select
-38.6 shot undone
-39 right
-39.4 shot stars
-39.6 left
-40 b
-41 shot ready
-42 shot ready2
-42.5 start
-43 shot menu
-43.1 down
-43.2 right
-43.4 a
-45 shot speaker
-45.5 up
-45.6 left
-46 shot receipt
-46.2 left
-46.4 left
-46.6 down
-46.7 down
-46.8 down
-46.9 down
-47 down
-47.2 a
-48 shot names
-49 down
-49.2 a
-50 shot stats
-51 b
-51.5 b
-52 shot neon
-62 scan 012345678905
-63 select
-64.5 shot nowifi
+7.2 x
+7.6 shot scansave
+8 down
+8.6 shot card
+9 down
+9.4 right
+9.6 up
+9.8 up
+10 right
+11 shot grains
+11.5 dongle
+12 stick -0.7 0 0 0
+12.6 stick 0 0.8 0 0
+13 stick 0 -0.9 0.6 0
+13.3 shot sticks
+13.7 stick 0.8 0 -0.9 1
+14.4 stick 1 -1 1 -1
+15 stick 0 0 0 0
+15.6 x
+16.2 shot live
+17 undongle
+19.5 select
+20.5 shot named
+21 start
+21.5 shot cardmenu
+21.7 a
+22 shot stripes
+22.2 left
+22.5 shot qr
+22.7 r1
+23 shot shownext
+23.2 l1
+23.4 b
+23.8 shot backcard
+24 start
+24.2 down
+24.4 a
+25 shot rolled
+25.4 start
+25.6 down
+25.7 down
+25.9 a
+26.4 shot plain
+26.6 y
+27 b
+27.5 shot backscan
+28 scan 602537479870
+29 select
+36 shot music
+36.5 b
+37 shot vault
+37.2 right
+37.3 right
+37.4 right
+37.5 right
+37.8 shot musictab
+38 left
+38.1 left
+38.2 left
+38.3 left
+38.5 x
+38.7 shot wipeask
+39 x
+39.5 shot wiped
+39.7 select
+40.2 shot undone
+41 x
+41.3 x
+50 select
+50.2 say select long after a wipe asks for a name
+61 shot select
+61.5 start
+61.7 up
+61.9 up
+62 a
+62.6 shot help
+63 b
+63.2 b
+63.4 b
+63.8 shot ready
+64 a
+64.6 shot last
 65 b
-65.5 b
-110 shot late
-111 menu
-111.5 shot leave
-112 menu
+65.2 b
+65.6 x
+66.4 shot surprise
+67 b
+67.2 start
+67.5 shot menu
+67.6 down
+67.7 down
+67.8 a
+68.4 shot menuundo
+68.6 down
+68.7 left
+68.9 left
+69.1 left
+69.2 up
+69.3 up
+69.4 a
+69.8 shot stats
+70 start
+70.2 start
+70.6 shot home
+70.8 l2
+71 hold l2
+73 drop l2
+73.2 a
+73.4 a
+74 shot vol0
+74.4 a
+75 b
+75.2 b
+80 say left alone until it dims
+145 shot dark
+146 b
+146.5 shot woke
+147 b
+147.5 shot vaultneon
+148 say scanning from the vault and from the menu
+148.2 scan 4901234567894
+149.8 shot first
+150 start
+150.3 scan HELLO MOSS
+151.6 shot words
+152 scan 012345678905
+153 select
+154.6 shot nowifi
+155 menu
+155.4 shot leave
+156 menu

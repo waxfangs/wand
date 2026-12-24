@@ -5,11 +5,11 @@
 #include "ports.h"
 #include "scan.h"
 #include "sound.h"
-enum { V_BOOT, V_SCAN, V_LIST, V_CARD, V_SHOW, V_STATS, V_MENU, V_PORTS };
-enum { TAB_ALL, TAB_STARS, TAB_PRODUCTS, TAB_BOOKS, TAB_OTHER, TAB_COUNT };
+enum { V_BOOT, V_SCAN, V_LIST, V_CARD, V_SHOW, V_STATS, V_MENU, V_PORTS, V_HELP };
+enum { TAB_ALL, TAB_STARS, TAB_PRODUCTS, TAB_BOOKS, TAB_MUSIC, TAB_OTHER, TAB_COUNT };
 enum { ROW_MODE, ROW_PITCH, ROW_WARM, ROW_BLUR, ROW_ECHO, ROW_CRUSH, ROW_SIZE };
-#define MENU_MAX 10
-typedef struct { const char *label; char value[48]; } MenuRow;
+#define MENU_MAX 16
+typedef struct { int id; const char *label; char value[48]; } MenuRow;
 typedef struct {
     int mode;
     float age;                     /* seconds since this screen, or this code, came up: things draw themselves in */
@@ -17,6 +17,8 @@ typedef struct {
     int tab, tabs[TAB_COUNT];
     float t;                       /* a clock that never stops, for what keeps moving */
     int scanned, session, session_new;     /* the scan page: showing one (the newest), how many since opening, never seen before */
+    char tag[48];                  /* NEW FIND, and what else is special about it */
+    int battery, charging;         /* -1: can't tell */
     int fresh, unsaved, leaving, blink, cant;
     const char *loose;             /* the code that couldn't be saved */
     Knobs k; int row;              /* the card's knobs, and which one is chosen */
