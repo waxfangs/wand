@@ -21,8 +21,6 @@ THUMBSTICKS   while a sound plays. Let go and it's the plain sound again.
               left:  sideways slower and faster, like tape. Down dark, up thin
               right: sideways stutter, shorter the further you push (to the left it's backwards). Up echo, down crush
               Played with the sticks? Then X saves that, the last minute of it at most, just as you heard it.
-ANYWHERE      L2/R2 volume
-              Scans are silent until you press A. START, "Play each scan by itself" changes that.
 
 THE SOUND IS THE CODE. Black bars push the speaker out, white bars pull it in.
   TONE        goes round the bars fast enough to be a note. Turn the pitch far down and you hear them one by one.
