@@ -37,6 +37,14 @@ static void type(const char *s, int enter)
     }
     if (enter) tap(KEY_ENTER);
 }
+static int plug(void)
+{
+    out = open("/dev/uinput", O_WRONLY); if (out < 0) { perror("uinput"); return 0; }
+    ioctl(out, UI_SET_EVBIT, EV_KEY); for (int k = 1; k < 120; k++) ioctl(out, UI_SET_KEYBIT, k);
+    struct uinput_setup u; memset(&u, 0, sizeof(u)); strcpy(u.name, "Pretend Scanner"); u.id.bustype = BUS_USB;
+    CHECK(!ioctl(out, UI_DEV_SETUP, &u) && !ioctl(out, UI_DEV_CREATE));
+    return 1;
+}
 static int wait_scan(Scan *s) { for (int i = 0; i < 100; i++) { if (scan_next(s)) return 1; usleep(20000); } return 0; }
 static void shot(const char *name, const View *v, const Ports *p)
 {
@@ -59,10 +67,7 @@ int main(int argc, char **argv)
     ports_look(&p);
     if (!real) shot("1-nothing", &v, &p);
     if (real) {
-        out = open("/dev/uinput", O_WRONLY); if (out < 0) { perror("uinput"); return 2; }
-        ioctl(out, UI_SET_EVBIT, EV_KEY); for (int k = 1; k < 120; k++) ioctl(out, UI_SET_KEYBIT, k);
-        struct uinput_setup u; memset(&u, 0, sizeof(u)); strcpy(u.name, "Pretend Scanner"); u.id.bustype = BUS_USB;
-        CHECK(!ioctl(out, UI_DEV_SETUP, &u) && !ioctl(out, UI_DEV_CREATE));
+        if (!plug()) return 2;
         sleep(3);                                            /* plugged in while the app is open */
         scan_info(&i); printf("found %d: %s\n", i.found, i.name); CHECK(i.found >= 1);
         ports_look(&p); int star = 0; for (int k = 0; k < p.n; k++) { puts(p.text[k]); star |= p.text[k][0] == '*' && strstr(p.text[k], "Pretend Scanner"); } CHECK(star);
@@ -99,7 +104,7 @@ int main(int argc, char **argv)
     /* pulled out halfway, and back in */
     if (real) {
         ioctl(out, UI_DEV_DESTROY); usleep(1500000); scan_info(&i); CHECK(!strstr(i.name, "Pretend"));
-        CHECK(!ioctl(out, UI_DEV_CREATE)); sleep(3); type("BACK", 1); CHECK(wait_scan(&s) && !strcmp(s.code, "BACK")); puts("unplugged and back: fine");
+        close(out); CHECK(plug()); sleep(3); type("BACK", 1); CHECK(wait_scan(&s) && !strcmp(s.code, "BACK")); puts("unplugged and back: fine");
     }
     scan_stop();
     /* the battery dies in the middle of a line */
