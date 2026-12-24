@@ -1,4 +1,4 @@
-BARCODE VAULT 0.6 (the WAND app)
+BARCODE VAULT 0.6.1 (the WAND app)
 Scan barcodes and QR codes with a USB scanner, keep them, and hear them.
 
   Copy the Apps folder onto the Brick's SD card, over the old one. What you've scanned stays.

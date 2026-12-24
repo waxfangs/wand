@@ -53,7 +53,9 @@ jobs:
         run: sh trimui/build-docker.sh
       - name: Do the name lists answer? (as the Brick would ask them)
         continue-on-error: true
-        run: docker run --rm --platform linux/arm64 -v "$PWD":/src -w /src public.ecr.aws/docker/library/debian:bullseye sh -c 'cp dist/Apps/WAND/certs.pem . && ./ask'
+        run: |
+          docker run --rm --platform linux/arm64 -v "$PWD":/src -w /src public.ecr.aws/docker/library/debian:bullseye sh -c 'cp dist/Apps/WAND/certs.pem . && ./ask'
+          for v in --http1.0 --http1.1; do curl -s $v -A 'BarcodeVault/0.6.1 (https://github.com/waxfangs/wand)' -w "\nMB $v %{http_code}\n" 'https://musicbrainz.org/ws/2/release/?query=barcode:602537479870&fmt=json&limit=1' | tail -c 300; sleep 3; done
       - name: Check what it needs from the system
         run: |
           readelf -h dist/Apps/WAND/wand | grep Machine

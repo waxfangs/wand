@@ -154,10 +154,12 @@ int names_ask(const char *code, int list, Found *f, char *note, int nsize)
     default: strcpy(host, "api.upcitemdb.com"); snprintf(path, sizeof(path), "/prod/trial/lookup?upc=%s", code); break;
     }
     while (!stop && asked[list] > 0 && ms() - asked[list] < LIST[list].every) usleep(50000);
+    int tries = 0;
     for (int hop = 0; hop < 4; hop++) {
         int ok = net_get(host, path, body, sizeof(body), &status, moved, sizeof(moved), note, nsize);
         asked[list] = ms();
         if (!ok) return strstr(note, "no internet") ? -2 : -1;
+        if (status == 503 && tries++ < 3) { for (int t = 0; t < 30 * tries && !stop; t++) usleep(100000); hop--; continue; }       /* busy: a breath, and once more */
         if (status < 300 || status > 399 || !moved[0]) break;
         if (moved[0] == '/') snprintf(path, sizeof(path), "%s", moved);
         else {
@@ -168,7 +170,7 @@ int names_ask(const char *code, int list, Found *f, char *note, int nsize)
             if (!ours(host)) return 0;
         }
     }
-    if (status == 429 || status == 403 || status >= 500) { full[list] = status == 429 || status == 403; snprintf(note, (size_t)nsize, "%s is %s", LIST[list].name, full[list] ? "full for now" : "busy"); return -1; }
+    if (status == 429 || status == 403 || status >= 500) { full[list] = status == 429 || status == 403; snprintf(note, (size_t)nsize, "%s is %s (%d)", LIST[list].name, full[list] ? "full for now" : "busy", status); return -1; }
     if (status != 200) return 0;
     snprintf(f->from, sizeof(f->from), "%s", LIST[list].name);
     int year = 0;
@@ -177,8 +179,8 @@ int names_ask(const char *code, int list, Found *f, char *note, int nsize)
         if (!names_read(body, "product_name_en", a, sizeof(a)) && !names_read(body, "product_name", a, sizeof(a))) a[0] = 0;
         if (names_read(body, "brands", b, sizeof(b))) b[strcspn(b, ",")] = 0;
         if (a[0] && b[0] && !strcasestr(a, b)) snprintf(f->name, sizeof(f->name), "%.40s %.70s", b, a); else snprintf(f->name, sizeof(f->name), "%s", a[0] ? a : b);
-        { static char cat[2000]; if (names_read(body, "categories", cat, sizeof(cat))) { char *l = strrchr(cat, ','); l = l ? l + 1 : cat; l += strspn(l, " "); if (!(l[0] && l[1] && l[2] == ':')) { snprintf(b, sizeof(b), "%.38s", l); add(f->more, sizeof(f->more), b); } } }
-        if (names_read(body, "quantity", b, 20)) add(f->more, sizeof(f->more), b);
+        { static char cat[2000]; if (names_read(body, "categories", cat, sizeof(cat))) { char *l = strrchr(cat, ','); l = l ? l + 1 : cat; l += strspn(l, " "); if (!(l[0] && l[1] && l[2] == ':')) { snprintf(b, sizeof(b), "%.38s", l); if (!strchr(b, ' ')) for (char *q = b; *q; q++) if (*q == '-') *q = ' '; if (b[0] >= 'a' && b[0] <= 'z') b[0] -= 32; add(f->more, sizeof(f->more), b); } } }
+        if (names_read(body, "quantity", b, 20)) { size_t q = strlen(b); if (q > 2 && !strcmp(b + q - 2, " e")) b[q - 2] = 0; add(f->more, sizeof(f->more), b); }
         break;
     case L_MUSIC:
         if (!(p = strstr(body, "\"releases\"")) || !names_read(p, "title", a, sizeof(a))) return 0;
