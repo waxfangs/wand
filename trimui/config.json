@@ -2,5 +2,5 @@
     "label": "Barcode Vault",
     "icon": "icon.png",
     "launch": "launch.sh",
-    "description": "Scan barcodes and QR codes, and keep them"
+    "description": "Scan barcodes and QR codes, keep them, hear them"
 }

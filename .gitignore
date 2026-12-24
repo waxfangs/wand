@@ -5,3 +5,6 @@ dist/
 pack/
 *.ppm
 t-scans.txt
+/trysound
+/ask
+/rehearse

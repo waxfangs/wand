@@ -1,17 +1,35 @@
 /* WAND - the Barcode Vault's screens */
 #ifndef VIEW_H
 #define VIEW_H
-#include "scan.h"
+#include "names.h"
 #include "ports.h"
-enum { V_BOOT, V_LIST, V_CARD, V_SHOW, V_PORTS };
+#include "scan.h"
+#include "sound.h"
+enum { V_BOOT, V_LIST, V_CARD, V_SHOW, V_STATS, V_MENU, V_PORTS };
+enum { TAB_ALL, TAB_STARS, TAB_PRODUCTS, TAB_BOOKS, TAB_OTHER, TAB_COUNT };
+enum { ROW_MODE, ROW_PITCH, ROW_WARM, ROW_BLUR, ROW_SIZE };
+#define MENU_MAX 10
+typedef struct { const char *label; char value[48]; } MenuRow;
 typedef struct {
-    int mode, sel;                 /* sel: which one, 0 is the oldest */
+    int mode;
     float age;                     /* seconds since this screen, or this code, came up: things draw themselves in */
-    int fresh, unsaved;            /* just scanned / it couldn't be saved */
-    int wiping, leaving, blink, cant;      /* "X again", "MENU again", the cursor, the card can't be written */
+    const int *vis; int n, pos;    /* what the tab holds, newest first (numbers for keep_get), and which one is chosen */
+    int tab, tabs[TAB_COUNT];
+    int fresh, unsaved, leaving, blink, cant;
     const char *loose;             /* the code that couldn't be saved */
-    char clock[20];
+    Knobs k; int row;              /* the card's knobs, and which one is chosen */
+    const Loop *loop; int loop_no; /* the sound as it is now, and its serial number; NULL while it's being made */
+    int playing; float at;
+    int show_qr;
+    int volume, dongle; const char *where; float vol_age;
+    const MenuRow *menu; int menu_n, menu_at;
+    int sounds;                    /* WAVs in the folder */
+    NamesInfo names;
+    char toast[90]; int toast_bad;
 } View;
-#define VIEW_MOVING 2.4f           /* after this many seconds nothing moves any more */
+#define VIEW_MOVING 1.3f           /* after this many seconds nothing draws itself in any more */
 void view_draw(const View *v, const ScanInfo *s, const Ports *p);
+void view_skin(int i);
+const char *view_skin_name(int i);
+#define SKINS 7
 #endif

@@ -1,5 +1,4 @@
 /* WAND - the barcode scanner (see scan.h) */
-#define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -62,7 +61,6 @@ static void finish(Dev *d)
     if (qn < NQ) {
         Scan *s = &q[(qhead + qn++) % NQ];
         memcpy(s->code, d->buf + a, (size_t)(n - a)); s->code[n - a] = 0;
-        s->when = (long long)time(NULL); s->up = clock_s(CLOCK_BOOTTIME);
     } else nlog("scans are coming in too fast, one was missed");
     pthread_mutex_unlock(&lock);
 }

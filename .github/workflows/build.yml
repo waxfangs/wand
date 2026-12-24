@@ -14,6 +14,10 @@ jobs:
         run: |
           make try
           mkdir -p /tmp/w/in /tmp/w/root && cd /tmp/w && WAND_INPUT=/tmp/w/in WAND_ROOT=/tmp/w/root "$GITHUB_WORKSPACE/try"
+      - name: The sounds
+        run: make trysound && ./trysound
+      - name: The whole app, rehearsed
+        run: make rehearse && sh test/rehearsal/go.sh /tmp/stage > /tmp/stage.txt 2>&1 ; tail -30 /tmp/stage.txt; grep -q "REHEARSAL DONE" /tmp/stage.txt && test "$(ls /tmp/stage/sounds | wc -l)" = 1
       - name: With a virtual USB keyboard, through Linux itself
         run: |
           sudo modprobe uinput || { sudo apt-get update -qq; sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" >/dev/null; sudo modprobe uinput; }
@@ -23,7 +27,7 @@ jobs:
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a timeout 240 apt-get install -y -q --no-install-recommends libsdl2-dev python3-evdev </dev/null | tail -5
           make wand
-          mkdir -p /tmp/run && cp wand trimui/controls.cfg /tmp/run && cd /tmp/run
+          mkdir -p /tmp/run && cp wand trimui/controls.cfg trimui/sound.sh /tmp/run && cd /tmp/run
           sudo SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./wand > out.txt 2>&1 &
           sudo /usr/bin/python3 - <<'P'
           import time
@@ -37,7 +41,7 @@ jobs:
           P
           sudo pkill -9 -x wand     # like a battery dying: no goodbye
           cat out.txt scans.txt
-          test "$(cut -f5 scans.txt | tr '\n' ' ')" = "5000159407236 0001 "
+          test "$(cut -f4 scans.txt | tr '\n' ' ')" = "5000159407236 0001 "
   build:
     runs-on: ubuntu-latest
     steps:
@@ -47,6 +51,9 @@ jobs:
           platforms: arm64
       - name: Build for the Brick Pro
         run: sh trimui/build-docker.sh
+      - name: Do the name lists answer? (as the Brick would ask them)
+        continue-on-error: true
+        run: docker run --rm --platform linux/arm64 -v "$PWD":/src -w /src public.ecr.aws/docker/library/debian:bullseye sh -c 'cp dist/Apps/WAND/certs.pem . && ./ask'
       - name: Check what it needs from the system
         run: |
           readelf -h dist/Apps/WAND/wand | grep Machine

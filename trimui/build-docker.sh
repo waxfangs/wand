@@ -8,12 +8,12 @@ docker run --rm --platform linux/arm64 -v "$PWD":/src -w /src public.ecr.aws/doc
     printf "%s\n" "$@" > /etc/apt/sources.list
     echo "--- trying: $*"
     apt-get -o Acquire::Check-Valid-Until=false update -qq &&
-    apt-get install -y -qq gcc make libsdl2-dev >/dev/null
+    apt-get install -y -qq gcc make libsdl2-dev libmbedtls-dev ca-certificates >/dev/null
   }
   try "deb http://deb.debian.org/debian bullseye main" "deb http://archive.debian.org/debian-security bullseye-security main" ||
   try "deb http://archive.debian.org/debian bullseye main" "deb http://archive.debian.org/debian-security bullseye-security main" ||
   try "deb http://deb.debian.org/debian bullseye main" "deb http://deb.debian.org/debian-security bullseye-security main" ||
   { echo "no working package source for bullseye"; exit 1; }
-  make clean && make trimui'
+  make clean && make trimui TLS=1 && cp /usr/share/doc/libmbedtls-dev/copyright dist/Apps/WAND/licenses/MbedTLS.txt && make ask TLS=1'
 echo
 echo "Done: dist/Apps"

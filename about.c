@@ -46,68 +46,24 @@ void about(const char *s, About *a)
     char p[14];
     int n = digits(s), len = (int)strlen(s);
     memset(a, 0, sizeof(*a));
-#define SAY(k, ...) do { snprintf(a->kind, sizeof(a->kind), "%s", k); snprintf(a->more, sizeof(a->more), __VA_ARGS__); return; } while (0)
+#define SAY(o, k, ...) do { a->sort = o; snprintf(a->kind, sizeof(a->kind), "%s", k); snprintf(a->more, sizeof(a->more), __VA_ARGS__); return; } while (0)
     if (product(s, p)) {
         int f = atoi((char[]){ p[0], p[1], p[2], 0 });
-        if (f == 978 || f == 979) SAY("BOOK", "ISBN");
-        if (f == 977) SAY("MAGAZINE", "ISSN");
-        if ((f >= 20 && f <= 29) || (f >= 40 && f <= 49) || (f >= 200 && f <= 299)) SAY("PRODUCT", "a shop's own label");
-        for (size_t i = 0; i < sizeof(PLACE) / sizeof(PLACE[0]); i++) if (f >= PLACE[i].a && f <= PLACE[i].b) SAY("PRODUCT", "%s", PLACE[i].where);
-        SAY("PRODUCT", "origin unknown");
+        if (f == 978 || f == 979) do { a->look = LOOK_BOOK; SAY(K_BOOK, "BOOK", "ISBN"); } while (0);
+        if (f == 977) SAY(K_BOOK, "MAGAZINE", "ISSN");
+        if ((f >= 20 && f <= 29) || (f >= 40 && f <= 49) || (f >= 200 && f <= 299)) SAY(K_PRODUCT, "PRODUCT", "a shop's own label");
+        a->look = LOOK_PRODUCT;
+        for (size_t i = 0; i < sizeof(PLACE) / sizeof(PLACE[0]); i++) if (f >= PLACE[i].a && f <= PLACE[i].b) { a->place = PLACE[i].where; SAY(K_PRODUCT, "PRODUCT", "%s", PLACE[i].where); };
+        SAY(K_PRODUCT, "PRODUCT", "origin unknown");
     }
-    if (n == 8 && checks(s, 8)) SAY("PRODUCT", "a small one");
-    if (n) SAY("NUMBER", "%d digits", n);
-    if (starts(s, "http://") || starts(s, "https://")) { const char *h = strstr(s, "//") + 2; SAY("LINK", "%.*s", (int)(strcspn(h, "/?#:") > 40 ? 40 : strcspn(h, "/?#:")), h); }
-    if (starts(s, "wifi:")) SAY("WI-FI", "a network's key");
-    if (starts(s, "begin:vcard") || starts(s, "mecard:")) SAY("PERSON", "a contact card");
-    if (starts(s, "mailto:") || starts(s, "tel:") || starts(s, "sms")) SAY("CONTACT", "%.40s", strchr(s, ':') ? strchr(s, ':') + 1 : s);
-    if (starts(s, "geo:")) SAY("PLACE", "%.40s", s + 4);
-    SAY("WORDS", "%d letters", len);
-}
-
-/* ---------- the sigil ---------- */
-
-static uint64_t next(uint64_t *s) { uint64_t z = (*s += 0x9e3779b97f4a7c15ull); z = (z ^ z >> 30) * 0xbf58476d1ce4e5b9ull; z = (z ^ z >> 27) * 0x94d049bb133111ebull; return z ^ z >> 31; }
-
-static void walk(const char *code, int steps, Sigil *o)
-{
-    uint64_t s = 0xcbf29ce484222325ull;
-    for (; *code; code++) s = (s ^ (unsigned char)*code) * 0x100000001b3ull;
-    const int half = SIG_W / 2;                  /* x: 0 is the middle line, half the edge */
-    memset(o, 0, sizeof(*o));
-    uint64_t r = next(&s);
-    int style = (int)(r % 4), x = (int)(r >> 8) % 6, y = 2 + (int)(r >> 16 & 0xff) % (SIG_H - 4);
-    o->set = (int)(r >> 32 & 0xff) % 6;
-    if (steps > SIG_STEPS) steps = SIG_STEPS;
-    for (int i = 0; i < steps; i++) {
-        r = next(&s);
-        int dx = r & 1 ? 1 : -1, dy = r & 2 ? 1 : -1;
-        /* four ways of walking: diagonal, along the lines, tall, wide */
-        if (style == 1) { if (r & 4) dx = 0; else dy = 0; }
-        if (style == 2 && (r & 12)) dx = 0;
-        if (style == 3 && (r & 12)) dy = 0;
-        x += dx; y += dy;
-        if (x < 0) x = 1;
-        if (x > half) x = half - 1;
-        if (y < 0) y = 1;
-        if (y >= SIG_H) y = SIG_H - 2;
-        if (o->v[y][half + x] < 200) o->v[y][half + x]++;
-        o->v[y][half - x] = o->v[y][half + x];
-        o->x = x; o->y = y;
-    }
-}
-
-void sigil(const char *code, int steps, Sigil *o)
-{
-    Sigil all;                                   /* where the whole walk goes, so that it hangs in the middle of its frame */
-    walk(code, SIG_STEPS, &all);
-    int a = SIG_H, b = 0;
-    for (int j = 0; j < SIG_H; j++) for (int i = 0; i < SIG_W; i++) if (all.v[j][i]) { if (j < a) a = j; b = j; }
-    int by = (SIG_H - 1 - b - a) / 2;
-    if (steps < SIG_STEPS) walk(code, steps, &all);
-    *o = all;
-    o->y += by;
-    for (int j = 0; j < SIG_H; j++) for (int i = 0; i < SIG_W; i++) o->v[j][i] = j - by >= 0 && j - by < SIG_H ? all.v[j - by][i] : 0;
+    if (n == 8 && checks(s, 8)) { a->look = LOOK_PRODUCT; SAY(K_PRODUCT, "PRODUCT", "a small one"); };
+    if (n) SAY(K_NUMBER, "NUMBER", "%d digits", n);
+    if (starts(s, "http://") || starts(s, "https://")) { const char *h = strstr(s, "//") + 2; SAY(K_LINK, "LINK", "%.*s", (int)(strcspn(h, "/?#:") > 40 ? 40 : strcspn(h, "/?#:")), h); }
+    if (starts(s, "wifi:")) SAY(K_OTHER, "WI-FI", "a network's key");
+    if (starts(s, "begin:vcard") || starts(s, "mecard:")) SAY(K_OTHER, "PERSON", "a contact card");
+    if (starts(s, "mailto:") || starts(s, "tel:") || starts(s, "sms")) SAY(K_OTHER, "CONTACT", "%.40s", strchr(s, ':') ? strchr(s, ':') + 1 : s);
+    if (starts(s, "geo:")) SAY(K_OTHER, "PLACE", "%.40s", s + 4);
+    SAY(K_WORDS, "WORDS", "%d letters", len);
 }
 
 /* ---------- stripes ---------- */

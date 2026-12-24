@@ -1,34 +1,59 @@
 /* WAND - drawing the Barcode Vault (see view.h) */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "about.h"
 #include "gfx.h"
 #include "keep.h"
+#include "qr.h"
 #include "view.h"
 #include "version.h"
 
-#define NIGHT RGB(0x040a07)
-#define GREEN RGB(0x4dff94)
-#define SOFT  RGB(0x2fb56b)
-#define DIM   RGB(0x1c6b41)
-#define DEEP  RGB(0x0b2417)
-#define PALE  RGB(0xd8ffe6)
-#define AMBER RGB(0xffb347)
+/* ---------- skins ---------- */
+
+typedef struct { const char *name; uint32_t night, deep, dim, soft, main, pale, hot; int light; } Skin;
+static const Skin ALL[SKINS] = {
+    { "Phosphor", 0x040a07, 0x0d2a1b, 0x237a4b, 0x34bd71, 0x4dff94, 0xd8ffe6, 0xffb347, 0 },
+    { "Amber",    0x0c0702, 0x2e1c06, 0x8a5a16, 0xcf8a22, 0xffb13b, 0xffedcb, 0x6fe0d0, 0 },
+    { "Ice",      0x03080f, 0x0c2338, 0x27688f, 0x3c9fd0, 0x62d0ff, 0xe2f6ff, 0xff8f70, 0 },
+    { "Violet",   0x0a0613, 0x231540, 0x6a4aa8, 0x9a78e0, 0xc3a4ff, 0xf2eaff, 0x7dffb0, 0 },
+    { "Neon",     0x0b0410, 0x330f35, 0x9c2f83, 0xdb4bb0, 0xff6fd0, 0xffe6f7, 0x55f0ff, 0 },
+    { "Chalk",    0x0a0a0b, 0x26272a, 0x6c6f76, 0xa3a7af, 0xe2e4e8, 0xffffff, 0xffd23f, 0 },
+    { "Receipt",  0xece8dc, 0xd3cdbb, 0x8b8674, 0x5d594c, 0x24231f, 0x000000, 0xb3261e, 1 },
+};
+static const Skin *S = &ALL[0];
+void view_skin(int i) { S = &ALL[i >= 0 && i < SKINS ? i : 0]; }
+const char *view_skin_name(int i) { return ALL[i >= 0 && i < SKINS ? i : 0].name; }
+#define NIGHT RGB(S->night)
+#define DEEP  RGB(S->deep)
+#define DIM   RGB(S->dim)
+#define SOFT  RGB(S->soft)
+#define MAIN  RGB(S->main)
+#define PALE  RGB(S->pale)
+#define HOT   RGB(S->hot)
+
+/* ---------- small things ---------- */
 
 static void centre(int y, int f, uint32_t c, const char *s) { g_text((SW - g_text_w(f, s)) / 2, y, f, c, 1, s); }
 static void right(int x, int y, int f, uint32_t c, const char *s) { g_text(x - g_text_w(f, s), y, f, c, 1, s); }
 static void line(int x, int y, int w, uint32_t c) { g_rect(x, y, w, 2, c, 1); }
 static unsigned hash(unsigned a) { a ^= a >> 16; a *= 0x7feb352du; a ^= a >> 15; a *= 0x846ca68bu; return a ^ a >> 16; }
+static void box(int x, int y, int w, int h, uint32_t c) { g_rect(x, y, w, 2, c, 1); g_rect(x, y + h - 2, w, 2, c, 1); g_rect(x, y, 2, h, c, 1); g_rect(x + w - 2, y, 2, h, c, 1); }
 
-/* letters n..n+len of a code in one line; new lines inside it become | */
+/* letters from..from+len of a code in one line; new lines inside it become | */
 static void piece(char *o, const char *s, int from, int len)
 {
     int i = 0;
     for (; i < len && s[from + i]; i++) { char c = s[from + i]; o[i] = c == '\n' || c == '\t' ? '|' : c < 32 || c > 126 ? '?' : c; }
     o[i] = 0;
 }
+static void cut(char *o, const char *s, int len)         /* with dots if it doesn't fit */
+{
+    piece(o, s, 0, len);
+    if ((int)strlen(s) > len) strcpy(o + len - 3, "...");
+}
 
-/* the code, as big as fits. Not cracked yet: the letters still flicker, and settle from the left */
+/* as big as fits. Not cracked yet: the letters still flicker, and settle from the left */
 static void big(const char *s, int top, int room, float age, uint32_t c)
 {
     int len = (int)strlen(s), f, per = 1, rows = 1;
@@ -38,173 +63,342 @@ static void big(const char *s, int top, int room, float age, uint32_t c)
         if (rows * g_text_h(f) <= room) break;
     }
     if (f > T_SMALL) f = T_SMALL;
-    int most = room / g_text_h(f), cut = rows > most;
-    if (cut) rows = most; else if (rows > 1 && f < T_SMALL) per = (len + rows - 1) / rows;
+    int most = room / g_text_h(f), over = rows > most;
+    if (over) rows = most; else if (rows > 1 && f < T_SMALL) per = (len + rows - 1) / rows;
     int y = top + (room - rows * g_text_h(f)) / 2, shown = rows * per < len ? rows * per : len;
-    int done = age > 1.1f ? shown : (int)(age / 1.1f * shown), beat = (int)(age * 24);
+    int done = age > .9f ? shown : (int)(age / .9f * shown), beat = (int)(age * 24);
     int x0 = (SW - (rows > 1 ? per : len) * g_text_w(f, "0")) / 2;
     for (int r = 0; r < rows; r++, y += g_text_h(f)) {
         char l[80];
         piece(l, s, r * per, per);
-        if (cut && r == rows - 1) snprintf(l, sizeof(l), "... and %d more letters", len - r * per);
+        if (over && r == rows - 1) snprintf(l, sizeof(l), "... and %d more letters", len - r * per);
         int x = x0;
         for (int i = 0; l[i]; i++) {
             int at = r * per + i;
             char o[2] = { l[i], 0 };
             if (at >= done) o[0] = (char)(33 + hash((unsigned)(at * 977 + beat)) % 94);
-            g_text(x, y, f, at >= done ? SOFT : at > done - 3 && done < shown ? PALE : c, 1, o);
+            g_text(x, y, f, at >= done ? SOFT : c, 1, o);
             x += g_text_w(f, "0");
         }
     }
 }
 
-static void draw_sigil(const char *code, int x, int y, int cw, int ch, float grown)
+/* a code's own bars as a wave: black up, white down. This is what the sound is made of */
+static void draw_bars(const char *code, int x, int y, int w, int h, uint32_t c, float grown)
 {
-    static const char *const SET[6] = { " :-=+*#%@@", " .:;ox%#@@", " ^*xX$&@##", " -=/|HNM#@", " ~+?]VWM&@", " :!<vXKB88" };
-    Sigil s;
-    int n = grown >= 1 ? SIG_STEPS : (int)(grown * SIG_STEPS);
-    sigil(code, n, &s);
-    for (int j = 0; j < SIG_H; j++) for (int i = 0; i < SIG_W; i++) {
-        int v = s.v[j][i];
-        if (!v) { g_rect(x + i * cw + cw / 2 - 1, y + j * ch + ch / 2, 2, 2, DEEP, 1); continue; }
-        char o[2] = { SET[s.set][v > 9 ? 9 : v], 0 };
-        int far = i > SIG_W / 2 ? i - SIG_W / 2 : SIG_W / 2 - i, here = n < SIG_STEPS && j == s.y && far == s.x;
-        uint32_t c = here ? AMBER : v == 1 ? SOFT : v < 4 ? GREEN : PALE;
-        g_text(x + i * cw + (cw - g_text_w(T_SMALL, o)) / 2, y + j * ch + (ch - g_text_h(T_SMALL)) / 2, T_SMALL, c, 1, o);
+    int n, m, striped, at = 0, last = -1;
+    unsigned char *b = sound_bars(code, &n, &m, &striped);
+    if (!b) return;
+    int show = m > w / 3 ? w / 3 : m;                    /* a very long one: its beginning */
+    for (int i = 0; i < n && at < show; at += b[i++]) {
+        if (!b[i]) continue;
+        int x0 = x + at * w / show, to = at + b[i] > show ? show : at + b[i], x1 = x + to * w / show, yy = i & 1 ? y + h - 3 : y;
+        if (x0 - x > (int)(w * grown)) break;
+        g_rect(x0, yy, x1 - x0 + 2, 3, c, 1);
+        if (last >= 0 && last != yy) g_rect(x0, y, 2, h, c, 1);
+        last = yy;
     }
+    free(b);
 }
 
-static void corners(int x, int y, int w, int h, uint32_t c)
+static void volume(const View *v)
 {
-    for (int k = 0; k < 4; k++) {
-        int X = k & 1 ? x + w : x, Y = k & 2 ? y + h : y;
-        g_rect(k & 1 ? X - 18 : X, Y, 18, 2, c, 1);
-        g_rect(X, k & 2 ? Y - 18 : Y, 2, 18 + (k == 3) * 2, c, 1);
-    }
+    char t[60];
+    int x = SW - 40, on = v->vol_age < 2;
+    snprintf(t, sizeof(t), "%3d%%", v->volume * 5);
+    right(x, 30, T_SMALL, on ? PALE : SOFT, t);
+    x -= g_text_w(T_SMALL, t) + 10;
+    for (int i = 19; i >= 0; i--) { x -= 7; g_rect(x, 34, 4, 18, i < v->volume ? (on ? MAIN : SOFT) : DEEP, 1); }
+    snprintf(t, sizeof(t), "%s", v->where && v->where[0] ? v->where : "Volume");
+    right(x - 12, 30, T_SMALL, on || v->playing ? MAIN : SOFT, t);
 }
-
-/* real stripes: returns 0 if this code can't have them */
-static int draw_stripes(const char *code, int cx, int y, int h, int fit, int biggest, uint32_t c, float grown)
-{
-    unsigned char w[220];
-    int m, n = stripes(code, w, 220, &m);
-    if (!n) return 0;
-    int u = fit / (m + 20);
-    if (u < 1) return 0;
-    if (u > biggest) u = biggest;
-    int x = cx - m * u / 2, end = x + (int)(m * u * grown);
-    for (int i = 0; i < n && x < end; i++) { if (!(i & 1)) g_rect(x, y, w[i] * u, h, c, 1); x += w[i] * u; }
-    return 1;
-}
-
-static void head(const View *v, const ScanInfo *s)
+static void head(const View *v, const ScanInfo *s, const char *title)
 {
     char t[120];
-    g_text(40, 22, T_MID, GREEN, 1, "BARCODE VAULT");
-    right(SW - 40, 30, T_SMALL, SOFT, v->clock);
-    g_disc(49, 86, 7, s->found ? GREEN : AMBER, 1);
+    g_text(40, 22, T_MID, MAIN, 1, title);
+    volume(v);
+    g_disc(49, 86, 7, s->found ? MAIN : HOT, 1);
     if (s->found) snprintf(t, sizeof(t), "%.44s", s->name); else snprintf(t, sizeof(t), "no scanner");
-    g_text(66, 72, T_SMALL, s->found ? SOFT : AMBER, 1, t);
-    snprintf(t, sizeof(t), "%d kept", keep_count());
-    right(SW - 40, 72, T_SMALL, SOFT, t);
+    g_text(66, 72, T_SMALL, s->found ? SOFT : HOT, 1, t);
+    if (v->names.busy) snprintf(t, sizeof(t), "finding names %d/%d", v->names.done, v->names.total);
+    else snprintf(t, sizeof(t), "%d kept", keep_count());
+    right(SW - 40, 72, T_SMALL, v->names.busy ? HOT : SOFT, t);
     line(40, 108, SW - 80, DIM);
 }
 static void foot(const char *s) { line(40, 708, SW - 80, DIM); centre(722, T_SMALL, SOFT, s); }
-static void bar(const char *s) { g_rect(162, 340, 700, 84, AMBER, 1); centre(362, T_MID, NIGHT, s); }
+static void bar(const char *s) { g_rect(162, 340, 700, 84, HOT, 1); centre(362, T_MID, NIGHT, s); }
 
-static void facts(const Kept *k, int x, int y, int step)
+/* the line under everything: what just happened, or that it's listening */
+static void prompt(const View *v)
+{
+    if (v->toast[0]) { g_text(42, 670, T_SMALL, v->toast_bad ? HOT : PALE, 1, v->toast); return; }
+    const char *t = "> ready for the next one ";
+    g_text(42, 670, T_SMALL, SOFT, 1, t);
+    if (v->blink) g_rect(42 + g_text_w(T_SMALL, t), 672, 13, 22, MAIN, 1);
+}
+
+static void facts(const Kept *k, int x, int y, int step, int most)
 {
     About a; char t[80];
     about(k->code, &a);
-    g_text(x, y, T_MID, AMBER, 1, a.kind);
-    snprintf(t, sizeof(t), "%.24s%s", a.more, strlen(a.more) > 24 ? "..." : "");
-    g_text(x, y + 44, T_SMALL, GREEN, 1, t);
-    if (k->number) {
-        g_text(x, y + 44 + step, T_SMALL, SOFT, 1, k->date);
-        int n = keep_seen(k->code);
-        if (n > 1) { snprintf(t, sizeof(t), "scanned %d times", n); g_text(x, y + 44 + 2 * step, T_SMALL, SOFT, 1, t); }
-    }
+    g_text(x, y, T_MID, HOT, 1, a.kind);
+    if (k->star) g_text(x + g_text_w(T_MID, a.kind) + 20, y, T_MID, PALE, 1, "*");
+    cut(t, a.more, most);
+    g_text(x, y + 44, T_SMALL, MAIN, 1, t);
+    if (!k->number) return;
+    int n = keep_seen(k->code);
+    if (n > 1) snprintf(t, sizeof(t), "%s  x%d", k->date, n); else snprintf(t, sizeof(t), "%s", k->date);
+    g_text(x, y + 44 + step, T_SMALL, SOFT, 1, t);
 }
+
+/* ---------- the list ---------- */
+
+static const char *const TAB_NAME[TAB_COUNT] = { "All", "Stars", "Products", "Books", "Other" };
 
 static void draw_list(const View *v, const ScanInfo *s)
 {
-    int n = keep_count();
-    head(v, s);
-    if (!n) {
-        centre(300, T_BIG, GREEN, "The vault is empty");
-        centre(400, T_MID, SOFT, s->found ? "scan something" : "plug in the scanner");
-        foot("Y ports    MENU x2 leave");
+    char t[80];
+    head(v, s, "BARCODE VAULT");
+    int x = 40;
+    for (int i = 0; i < TAB_COUNT; i++) {
+        snprintf(t, sizeof(t), "%s %d", TAB_NAME[i], v->tabs[i]);
+        int w = g_text_w(T_SMALL, t) + 24;
+        if (i == v->tab) g_rect(x, 120, w, 34, MAIN, 1);
+        g_text(x + 12, 124, T_SMALL, i == v->tab ? NIGHT : SOFT, 1, t);
+        x += w + 8;
+    }
+    if (!v->n) {
+        centre(330, T_BIG, MAIN, v->tab == TAB_ALL ? "The vault is empty" : "Nothing here yet");
+        centre(430, T_MID, SOFT, v->tab == TAB_STARS ? "press Y on a scan to star it" : s->found ? "scan something" : "plug in the scanner");
+        prompt(v);
+        foot("< > tabs   SELECT undo   START menu   MENU x2 leave");
         return;
     }
-    /* the newest on top */
-    const int rows = 15;
-    int at = n - 1 - v->sel, first = at - rows / 2;
-    if (first > n - rows) first = n - rows;
+    const int rows = 13;
+    int first = v->pos - rows / 2;
+    if (first > v->n - rows) first = v->n - rows;
     if (first < 0) first = 0;
-    for (int r = 0; r < rows && first + r < n; r++) {
-        const Kept *k = keep_get(n - 1 - first - r);
-        int y = 124 + r * 36, on = first + r == at;
-        char num[12], t[40];
-        if (on) g_rect(34, y - 4, 590, 34, GREEN, 1);
-        snprintf(num, sizeof(num), "%04d", k->number);
-        g_text(42, y, T_SMALL, on ? NIGHT : DIM, 1, num);
-        piece(t, k->code, 0, 34);
-        if (strlen(k->code) > 34) strcpy(t + 31, "...");
-        g_text(116, y, T_SMALL, on ? NIGHT : GREEN, 1, t);
+    for (int r = 0; r < rows && first + r < v->n; r++) {
+        const Kept *k = keep_get(v->vis[first + r]);
+        if (!k) continue;
+        int y = 176 + r * 37, on = first + r == v->pos;
+        const char *name = names_get(k->code);
+        if (on) g_rect(34, y - 4, 590, 35, MAIN, 1);
+        snprintf(t, sizeof(t), "%04d", k->number);
+        g_text(42, y, T_SMALL, on ? NIGHT : DIM, 1, t);
+        if (k->star) g_text(104, y, T_SMALL, on ? NIGHT : HOT, 1, "*");
+        cut(t, name ? name : k->code, 34);
+        g_text(126, y, T_SMALL, on ? NIGHT : name ? PALE : MAIN, 1, t);
     }
-    if (n > rows) { int h = 540 * rows / n; if (h < 14) h = 14; g_rect(632, 120, 3, 540, DEEP, 1); g_rect(631, 120 + (540 - h) * first / (n - rows), 5, h, SOFT, 1); }
-    const Kept *k = keep_get(v->sel);
+    if (v->n > rows) { int h = 480 * rows / v->n; if (h < 14) h = 14; g_rect(634, 172, 3, 480, DEEP, 1); g_rect(633, 172 + (480 - h) * first / (v->n - rows), 5, h, SOFT, 1); }
+    const Kept *k = keep_get(v->vis[v->pos]);
     if (k) {
-        corners(654, 122, 330, 316, DIM);
-        draw_sigil(k->code, 658, 130, 14, 20, v->age / .7f);
-        facts(k, 656, 462, 36);
+        box(656, 172, 328, 150, DEEP);
+        draw_bars(k->code, 672, 202, 296, 90, MAIN, v->age / .4f);
+        facts(k, 656, 346, 36, 23);
+        if (names_get(k->code)) { cut(t, k->code, 23); g_text(656, 470, T_SMALL, DIM, 1, t); }
+        if (v->playing) g_text(656, 520, T_SMALL, HOT, 1, "playing");
     }
-    g_text(42, 670, T_SMALL, SOFT, 1, "> ready for the next one");
-    if (v->blink) g_rect(42 + g_text_w(T_SMALL, "> ready for the next one "), 672, 13, 22, GREEN, 1);
-    foot("A open   X x2 wipe   L1/R1 page   Y ports   MENU x2 leave");
+    prompt(v);
+    foot("A open   Y star   X x2 wipe   SELECT undo   < > tabs   START menu");
+}
+
+/* ---------- one code, and its sound ---------- */
+
+/* the sound as it really is: a tone, one time round; grains, the whole loop */
+static void draw_wave(const View *v, int x, int y, int w, int h)
+{
+    static float lo[1000], hi[1000];
+    static int made = -1;
+    box(x, y, w, h, DEEP);
+    int in = w - 24, mid = y + h / 2, tall = h / 2 - 12;
+    if (in > 1000) in = 1000;
+    g_rect(x + 12, mid, in, 1, DEEP, 1);
+    if (!v->loop || !v->loop->s) { centre(mid - 14, T_SMALL, DIM, "making the sound"); return; }
+    const Loop *o = v->loop;
+    int span = o->cycle < o->n ? (int)o->cycle : o->n;
+    if (made != v->loop_no) {
+        made = v->loop_no;
+        for (int i = 0; i < in; i++) {
+            int a = (int)((double)i * span / in), b = (int)((double)(i + 1) * span / in);
+            float l = 9, g = -9;
+            if (b <= a) b = a + 1;
+            for (int j = a; j <= b && j < o->n; j++) { float q = (o->s[2 * j] + o->s[2 * j + 1]) * .5f; if (q < l) l = q; if (q > g) g = q; }
+            lo[i] = l / .72f; hi[i] = g / .72f;
+        }
+    }
+    int head_at = -1;
+    if (v->playing && span > RATE / 8) head_at = (int)((double)v->at * o->n / span * in) % in;
+    int until = v->age < .7f && v->fresh ? (int)(in * v->age / .7f) : in;
+    for (int i = 0; i < until; i++) {
+        int a = mid - (int)(hi[i] * tall), b = mid - (int)(lo[i] * tall);
+        g_rect(x + 12 + i, a, 1, b - a + 2, head_at >= 0 && i <= head_at && i > head_at - 60 ? HOT : MAIN, 1);
+    }
+    if (head_at >= 0) g_rect(x + 12 + head_at, y + 6, 2, h - 12, PALE, 1);
+}
+
+static void knob(const View *v, int row, int y, const char *label, const char *value, float fill)
+{
+    int on = v->row == row, x = 500;
+    if (on) g_rect(x - 8, y - 4, 492, 35, DEEP, 1);
+    g_text(x, y, T_SMALL, on ? PALE : SOFT, 1, label);
+    if (fill >= 0) {
+        g_rect(x + 118, y + 9, 230, 8, S->light ? RGB(0xc2bba5) : on ? NIGHT : DEEP, 1);
+        g_rect(x + 118, y + 9, (int)(230 * fill), 8, on ? HOT : SOFT, 1);
+        right(x + 476, y, T_SMALL, on ? PALE : MAIN, value);
+    } else {
+        g_text(x + 118, y, T_SMALL, on ? PALE : MAIN, 1, value);
+        if (on) right(x + 476, y, T_SMALL, HOT, "< >");
+    }
 }
 
 static void draw_card(const View *v, const ScanInfo *s)
 {
     Kept lost = { 0 };
-    const Kept *k = v->unsaved ? &lost : keep_get(v->sel);
+    const Kept *k = v->unsaved ? &lost : v->n ? keep_get(v->vis[v->pos]) : NULL;
     char t[90];
     lost.code = (char *)(v->loose ? v->loose : "");
     if (!k) return;
-    head(v, s);
-    if (v->fresh && v->age < .16f) g_rect(0, 112, SW, 190, GREEN, .25f);
-    big(k->code, 118, 176, v->fresh ? v->age : 9, v->unsaved ? AMBER : PALE);
-    float grown = v->age / (v->fresh ? 2.2f : .7f);
-    corners(60, 312, 384, 316, DIM);
-    draw_sigil(k->code, 68, 320, 16, 20, grown);
-    if (v->unsaved) snprintf(t, sizeof(t), "NOT SAVED");
-    else snprintf(t, sizeof(t), v->fresh ? "saved as %04d" : "number %04d", k->number);
-    g_text(490, 316, T_MID, v->unsaved ? AMBER : GREEN, 1, t);
-    facts(k, 490, 372, 34);
-    if (v->unsaved) { g_text(490, 450, T_SMALL, AMBER, 1, keep_error()); g_text(490, 484, T_SMALL, AMBER, 1, "check the card, scan it again"); }
-    float g = grown > 1 ? 1 : grown;
-    int lines = draw_stripes(k->code, 737, 536, 92, 510, 4, SOFT, g);
-    if (!lines) g_text(490, 570, T_SMALL, DIM, 1, "too long for stripes");
-    if (!v->unsaved) { snprintf(t, sizeof(t), "%d of %d", keep_count() - v->sel, keep_count()); centre(662, T_SMALL, DIM, t); }
-    foot(v->unsaved ? "B back" : lines ? "A show stripes   < > next one   X x2 wipe   B back" : "< > next one   X x2 wipe   B back");
+    if (v->unsaved) snprintf(t, sizeof(t), "NOT SAVED"); else snprintf(t, sizeof(t), "%s %04d", v->fresh ? "SAVED AS" : "NUMBER", k->number);
+    head(v, s, t);
+    if (v->fresh && v->age < .14f) g_rect(0, 112, SW, 140, MAIN, .25f);
+    const char *name = names_get(k->code);
+    float age = v->fresh ? v->age : 9;
+    if (name) { big(name, 116, 92, age, PALE); cut(t, k->code, 40); centre(214, T_SMALL, DIM, t); }
+    else big(k->code, 116, 130, age, v->unsaved ? HOT : PALE);
+    draw_wave(v, 40, 258, 944, 168);
+    facts(k, 40, 446, 34, 30);
+    if (v->unsaved) { snprintf(t, sizeof(t), "%.30s", keep_error()); g_text(40, 534, T_SMALL, HOT, 1, t); g_text(40, 566, T_SMALL, HOT, 1, "check the card, scan again"); }
+    else {                                               /* as printed; a long one hasn't any, so its ons and offs */
+        int bn, m, striped, at = 0; unsigned char *b = sound_bars(k->code, &bn, &m, &striped);
+        int seen = m > 410 ? 410 : m, u = 410 / seen, to = (int)(seen * (v->age < .5f ? v->age * 2 : 1));
+        for (int i = 0; b && i < bn && at + b[i] <= to; at += b[i++]) if (!(i & 1)) g_rect(42 + at * u, 580, b[i] * u, 56, SOFT, 1);
+        free(b);
+    }
+    double hz = sound_hz(&v->k);
+    knob(v, ROW_MODE, 446, "Sound", v->k.mode == GRAINS ? "GRAINS" : "TONE", -1);
+    snprintf(t, sizeof(t), hz < 10 ? "%.1f Hz" : "%.0f Hz", hz);
+    knob(v, ROW_PITCH, 484, "Pitch", t, (float)(v->k.pitch - PITCH_MIN) / (PITCH_MAX - PITCH_MIN));
+    snprintf(t, sizeof(t), v->k.warm ? "%d" : "raw", v->k.warm);
+    knob(v, ROW_WARM, 522, "Warmth", t, v->k.warm / (float)KNOB_MAX);
+    snprintf(t, sizeof(t), v->k.blur ? "%d" : "dry", v->k.blur);
+    knob(v, ROW_BLUR, 560, "Blur", t, v->k.blur / (float)KNOB_MAX);
+    if (v->k.mode == GRAINS) { snprintf(t, sizeof(t), "%d", v->k.size); knob(v, ROW_SIZE, 598, "Size", t, v->k.size / (float)KNOB_MAX); }
+    if (v->toast[0]) prompt(v);
+    else if (!v->unsaved) { snprintf(t, sizeof(t), "%d of %d", v->pos + 1, v->n); g_text(42, 670, T_SMALL, DIM, 1, t); }
+    foot(v->unsaved ? "A play   X save WAV   B back" : v->playing ? "A stop   X save WAV   Y star   L1/R1 next   SELECT barcode   B back" : "A play   X save WAV   Y star   L1/R1 next   SELECT barcode   B back");
 }
 
 /* black on white, as big as it goes: for scanning the Brick itself */
 static void draw_show(const View *v)
 {
-    const Kept *k = keep_get(v->sel);
+    const Kept *k = v->n ? keep_get(v->vis[v->pos]) : NULL;
     if (!k) return;
+    unsigned char w[220]; uint8_t q[QR_N][QR_N];
+    int m, n = stripes(k->code, w, 220, &m), qr = qr_make(k->code, q);
+    uint32_t ink = RGB(0x000000);
+    char t[60];
     g_fill(RGB(0xffffff));
-    draw_stripes(k->code, SW / 2, 170, 360, SW, 8, RGB(0x000000), 1);
-    char t[60]; piece(t, k->code, 0, 27);
-    centre(560, T_MID, RGB(0x000000), t);
+    if (qr && (v->show_qr || !n)) {
+        int u = 18, x = (SW - QR_N * u) / 2, y = 84;
+        for (int j = 0; j < QR_N; j++) for (int i = 0; i < QR_N; i++) if (q[j][i]) g_rect(x + i * u, y + j * u, u, u, ink, 1);
+    } else if (n) {
+        int u = SW / (m + 20), x = (SW - m * u) / 2;
+        if (u > 8) u = 8, x = (SW - m * u) / 2;
+        for (int i = 0; i < n; i++) { if (!(i & 1)) g_rect(x, 170, w[i] * u, 360, ink, 1); x += w[i] * u; }
+    } else centre(340, T_MID, ink, "Too long to show");
+    cut(t, k->code, 45);
+    centre(650, T_SMALL, ink, t);
+    centre(716, T_SMALL, RGB(0x777777), n && qr ? "< > stripes or QR     B back" : "B back");
+}
+
+/* ---------- the collection ---------- */
+
+static void draw_stats(const View *v, const ScanInfo *s)
+{
+    int n = keep_count(), kinds[K_COUNT] = { 0 }, diff = 0, stars = 0, today = 0, named = 0, best = 0, np = 0;
+    struct { const char *name; int n; } place[100];
+    const char *most = NULL, *day = n ? keep_get(n - 1)->date : "";
+    char t[90];
+    head(v, s, "COLLECTION");
+    for (int i = 0; i < n; i++) {
+        const Kept *k = keep_get(i);
+        About a; int seen = 0, before = 0;
+        stars += k->star; today += !strcmp(k->date, day);
+        for (int j = 0; j < n; j++) if (!strcmp(keep_get(j)->code, k->code)) { seen++; before += j < i; }
+        if (before) continue;
+        diff++;
+        if (seen > best) { best = seen; most = k->code; }
+        about(k->code, &a);
+        kinds[a.sort]++;
+        named += names_get(k->code) != NULL;
+        if (a.place) { int j = 0; while (j < np && strcmp(place[j].name, a.place)) j++; if (j == np && np < 100) { place[np].name = a.place; place[np++].n = 0; } if (j < np) place[j].n++; }
+    }
+    for (int i = 1; i < np; i++) for (int j = i; j > 0 && place[j].n > place[j - 1].n; j--) { const char *a = place[j].name; int b = place[j].n; place[j] = place[j - 1]; place[j - 1].name = a; place[j - 1].n = b; }
+    /* four big numbers */
+    const struct { const char *l; int n; } top[4] = { { "scans", n }, { "different", diff }, { "countries", np }, { "stars", stars } };
+    for (int i = 0; i < 4; i++) {
+        int x = 40 + i * 240;
+        box(x, 128, 224, 128, DEEP);
+        snprintf(t, sizeof(t), "%d", top[i].n);
+        g_text(x + 112 - g_text_w(T_BIG, t) / 2, 134, T_BIG, PALE, 1, t);
+        g_text(x + 112 - g_text_w(T_SMALL, top[i].l) / 2, 214, T_SMALL, SOFT, 1, top[i].l);
+    }
+    static const char *const KIND[K_COUNT] = { "Products", "Books", "Links", "Words", "Numbers", "Cards etc" };
+    g_text(40, 280, T_SMALL, HOT, 1, "WHAT");
+    for (int i = 0; i < K_COUNT; i++) {
+        int y = 318 + i * 34;
+        g_text(40, y, T_SMALL, kinds[i] ? MAIN : DIM, 1, KIND[i]);
+        g_rect(186, y + 6, 200, 14, DEEP, 1);
+        if (diff && kinds[i]) { int w = 200 * kinds[i] / diff; g_rect(186, y + 6, w < 4 ? 4 : w, 14, MAIN, 1); }
+        snprintf(t, sizeof(t), "%d", kinds[i]);
+        right(456, y, T_SMALL, kinds[i] ? PALE : DIM, t);
+    }
+    g_text(520, 280, T_SMALL, HOT, 1, "WHERE FROM");
+    if (!np) g_text(520, 318, T_SMALL, DIM, 1, "scan a product to begin");
+    for (int i = 0; i < np && i < 6; i++) {
+        int y = 318 + i * 34;
+        if (i == 5 && np > 6) { snprintf(t, sizeof(t), "and %d more", np - 5); g_text(520, y, T_SMALL, SOFT, 1, t); break; }
+        g_text(520, y, T_SMALL, MAIN, 1, place[i].name);
+        snprintf(t, sizeof(t), "%d", place[i].n);
+        right(984, y, T_SMALL, PALE, t);
+    }
+    int y = 546;
+    line(40, y - 14, SW - 80, DEEP);
+    snprintf(t, sizeof(t), "Newest day: %s, %d found", n ? day : "-", today); g_text(40, y, T_SMALL, SOFT, 1, t);
+    if (best > 1) { char c[40]; cut(c, names_get(most) ? names_get(most) : most, 32); snprintf(t, sizeof(t), "Most scanned: %s, %d times", c, best); } else snprintf(t, sizeof(t), "Most scanned: nothing twice yet");
+    g_text(40, y + 36, T_SMALL, SOFT, 1, t);
+    snprintf(t, sizeof(t), "Names known: %d     Sounds saved: %d", named, v->sounds); g_text(40, y + 72, T_SMALL, SOFT, 1, t);
+    prompt(v);
+    foot("B back");
+}
+
+/* ---------- the rest ---------- */
+
+static void draw_menu(const View *v, const ScanInfo *s)
+{
+    char t[90];
+    head(v, s, "MENU");
+    for (int i = 0; i < v->menu_n; i++) {
+        int y = 136 + i * 46, on = i == v->menu_at;
+        if (on) g_rect(34, y - 6, SW - 68, 40, MAIN, 1);
+        g_text(50, y, T_SMALL, on ? NIGHT : MAIN, 1, v->menu[i].label);
+        right(SW - 50, y, T_SMALL, on ? NIGHT : PALE, v->menu[i].value);
+    }
+    if (v->names.busy || v->names.note[0]) {
+        if (v->names.busy) snprintf(t, sizeof(t), "Asking the free lists: %d of %d, %d found", v->names.done, v->names.total, v->names.found);
+        else snprintf(t, sizeof(t), "Names stopped: %.40s", v->names.note);
+        g_text(50, 626, T_SMALL, HOT, 1, t);
+    }
+    prompt(v);
+    foot("up/down choose   < > change   A open   B back");
 }
 
 static void draw_ports(const View *v, const ScanInfo *s, const Ports *p)
 {
     char t[120];
-    head(v, s);
-    for (int i = 0; i < p->n; i++) g_text(40, 130 + i * 32, T_SMALL, p->loud[i] ? GREEN : SOFT, 1, p->text[i]);
+    head(v, s, "PLUGGED IN");
+    for (int i = 0; i < p->n; i++) g_text(40, 130 + i * 32, T_SMALL, p->loud[i] ? MAIN : SOFT, 1, p->text[i]);
     snprintf(t, sizeof(t), "keys heard: %ld", s->keys);
     if (s->odd) snprintf(t + strlen(t), sizeof(t) - strlen(t), "   unknown key: %d", s->odd);
     if (s->error) snprintf(t + strlen(t), sizeof(t) - strlen(t), "   error: %d", s->error);
@@ -225,8 +419,8 @@ static void draw_boot(const View *v, const ScanInfo *s)
     for (int i = 0; i < 5 && left > 0; i++, y += 44) {
         char t[80]; int n = (int)strlen(l[i]);
         snprintf(t, sizeof(t), "%.*s", left < n ? left : n, l[i]);
-        g_text(120, y, T_SMALL, i == 1 && v->cant ? AMBER : i ? SOFT : GREEN, 1, t);
-        if (left < n + 8) g_rect(122 + g_text_w(T_SMALL, t), y + 2, 13, 22, GREEN, 1);
+        g_text(120, y, T_SMALL, i == 1 && v->cant ? HOT : i ? SOFT : MAIN, 1, t);
+        if (left < n + 8) g_rect(122 + g_text_w(T_SMALL, t), y + 2, 13, 22, MAIN, 1);
         left -= n + 8;
     }
 }
@@ -235,13 +429,16 @@ void view_draw(const View *v, const ScanInfo *s, const Ports *p)
 {
     if (v->mode == V_SHOW) { draw_show(v); return; }
     g_fill(NIGHT);
-    if (v->mode == V_BOOT) draw_boot(v, s);
-    else if (v->mode == V_CARD) draw_card(v, s);
-    else if (v->mode == V_PORTS) draw_ports(v, s, p);
-    else draw_list(v, s);
-    if (v->cant && v->mode == V_LIST) { g_rect(34, 664, 590, 34, AMBER, 1); g_text(42, 668, T_SMALL, NIGHT, 1, "THE CARD CAN'T BE WRITTEN"); }
-    if (v->wiping) bar("X again to wipe this one");
+    switch (v->mode) {
+    case V_BOOT: draw_boot(v, s); break;
+    case V_CARD: draw_card(v, s); break;
+    case V_STATS: draw_stats(v, s); break;
+    case V_MENU: draw_menu(v, s); break;
+    case V_PORTS: draw_ports(v, s, p); break;
+    default: draw_list(v, s);
+    }
+    if (v->cant && v->mode == V_LIST) { g_rect(34, 664, 590, 34, HOT, 1); g_text(42, 668, T_SMALL, NIGHT, 1, "THE CARD CAN'T BE WRITTEN"); }
     if (v->leaving) bar("MENU again to leave");
-    /* the glass of an old monitor */
+    if (S->light) return;                                /* paper has no scan lines */
     for (int y = 2; y < SH; y += 3) { uint32_t *q = px + y * SW; for (int x = 0; x < SW; x++) q[x] = 0xff000000u | ((q[x] >> 2 & 0x3f3f3f) + (q[x] >> 1 & 0x7f7f7f)); }
 }

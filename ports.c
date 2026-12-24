@@ -1,5 +1,4 @@
 /* WAND - what's plugged in (see ports.h). Only reads, changes nothing. */
-#define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
