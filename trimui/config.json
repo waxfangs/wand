@@ -1,0 +1,6 @@
+{
+    "label": "Wand",
+    "icon": "icon.png",
+    "launch": "launch.sh",
+    "description": "Scan barcodes and keep them (reading test)"
+}

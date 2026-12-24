@@ -1,0 +1,7 @@
+/wand
+wand-log.txt
+/try
+dist/
+pack/
+*.ppm
+t-scans.txt

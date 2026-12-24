@@ -1,0 +1,62 @@
+name: Build Wand
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: With a pretend scanner
+        run: |
+          make try
+          mkdir -p /tmp/w/in /tmp/w/root && cd /tmp/w && WAND_INPUT=/tmp/w/in WAND_ROOT=/tmp/w/root "$GITHUB_WORKSPACE/try"
+      - name: With a virtual USB keyboard, through Linux itself
+        run: |
+          sudo modprobe uinput || { sudo apt-get update -qq; sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" >/dev/null; sudo modprobe uinput; }
+          sudo ./try real
+      - name: The whole app, with no screen, scanned into
+        run: |
+          sudo apt-get install -y -qq libsdl2-dev python3-evdev >/dev/null
+          make wand
+          mkdir -p /tmp/run && cp wand trimui/controls.cfg /tmp/run && cd /tmp/run
+          sudo SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./wand > out.txt 2>&1 &
+          sudo /usr/bin/python3 - <<'P'
+          import time
+          from evdev import UInput, ecodes as E
+          u = UInput({E.EV_KEY: list(range(1, 120))}, name="Pretend Scanner", bustype=E.BUS_USB)
+          time.sleep(4)
+          for c in ("5000159407236", "0001"):
+              for k in c: u.write(E.EV_KEY, E.ecodes["KEY_" + k], 1); u.syn(); u.write(E.EV_KEY, E.ecodes["KEY_" + k], 0); u.syn()
+              u.write(E.EV_KEY, E.KEY_ENTER, 1); u.syn(); u.write(E.EV_KEY, E.KEY_ENTER, 0); u.syn()
+              time.sleep(1)
+          P
+          sudo pkill -9 -x wand     # like a battery dying: no goodbye
+          cat out.txt scans.txt
+          test "$(cut -f5 scans.txt | tr '\n' ' ')" = "5000159407236 0001 "
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Build for the Brick Pro
+        run: sh trimui/build-docker.sh
+      - name: Check what it needs from the system
+        run: |
+          readelf -h dist/Apps/WAND/wand | grep Machine
+          readelf -d dist/Apps/WAND/wand | grep NEEDED
+          echo "newest glibc: $(objdump -T dist/Apps/WAND/wand 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
+      - name: Pack it
+        run: mkdir -p pack && cp -r dist/Apps README.txt pack/ && cd pack && zip -qr ../WAND.zip . && unzip -l ../WAND.zip
+      - name: Put it on the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="v$(sed -n 's/^#define VERSION "\(.*\)"/\1/p' version.h)"
+          [ "$GITHUB_REF" = refs/heads/main ] || V="$V-$GITHUB_REF_NAME"
+          gh release view "$V" >/dev/null 2>&1 && gh release upload "$V" WAND.zip --clobber ||
+          gh release create "$V" WAND.zip --target "$GITHUB_SHA" --title "Wand ${V#v} (reading test)" --notes "Unzip, then copy the Apps folder onto the Brick Pro's SD card."

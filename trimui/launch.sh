@@ -1,0 +1,24 @@
+#!/bin/sh
+# WAND on the stock TrimUI system (Brick Pro). Everything it writes stays in this folder.
+DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$DIR" || exit 1
+export LD_LIBRARY_PATH="$DIR/lib:/usr/trimui/lib:/usr/lib:$LD_LIBRARY_PATH"
+export HOME="$DIR"
+chmod +x ./wand 2>/dev/null
+for l in wand-log launch-log; do [ -f $l.txt ] && mv -f $l.txt $l-last-time.txt; done
+# another app already knows this pad's buttons? Borrow them.
+for app in RASTER SPECIMEN SKIFF GRAFT; do
+    [ ! -f pad.cfg ] && [ -f "../$app/pad.cfg" ] && cp "../$app/pad.cfg" pad.cfg
+done
+# the driver for USB keyboards, if this system keeps it as a separate file
+[ -d /sys/module/usbhid ] || modprobe usbhid >/dev/null 2>&1
+{
+    echo "=== WAND $(date)"; uname -a
+    cat /proc/bus/input/devices
+    ls -l /dev/input /dev/hidraw* /dev/ttyACM* /dev/ttyUSB* 2>&1
+    zcat /proc/config.gz 2>/dev/null | grep -E "CONFIG_(USB_HID|HID_GENERIC|HIDRAW|USB_ACM|INPUT_EVDEV|USB_SERIAL)[= ]"
+} > launch-log.txt 2>&1
+./wand >> launch-log.txt 2>&1
+echo "=== exit $?" >> launch-log.txt
+dmesg 2>/dev/null | grep -iE "usb|hid|input" | tail -n 60 >> launch-log.txt
+sync
