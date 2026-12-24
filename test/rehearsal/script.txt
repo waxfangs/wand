@@ -1,13 +1,14 @@
 0.8 shot boot
-2.5 shot list
+2.5 shot unplugged
 3 scan 5000159407236
 3.4 shot crack
 5 shot scanned
+5.5 a
 6 r2
 6.1 r2
-6.3 shot volume
-9.5 a
-10.5 shot playing
+7 shot scanplay
+8 x
+8.6 shot tone
 11 down
 11.2 down
 11.4 hold right
@@ -28,44 +29,48 @@
 23.5 shot qr
 24 b
 24.5 b
+24.8 shot backscan
 25 scan https://example.org/moss?x=1
-26 b
-27 x
-27.5 shot wipe
-28 x
-28.5 shot wiped
-29 select
-29.6 shot undone
-30 right
-30.4 shot stars
-30.6 left
-31 start
-31.5 shot menu
-31.6 down
-31.7 right
-31.9 a
-33.5 shot speaker
-34.5 up
-34.6 left
-35 shot receipt
-35.2 left
-35.4 left
-35.6 down
-35.7 down
-35.8 down
-35.9 down
-36 down
-36.2 a
-37 shot names
-38 down
-38.2 a
-39 shot stats
-40 b
-40.5 b
-41 a
-42 a
-43 shot chalk
+26.5 shot link
+27 scan 5000159407236
+28.5 shot seen
+29 b
+29.6 shot list
+30 x
+30.5 x
+31 shot wiped
+31.3 select
+31.6 shot undone
+32 right
+32.4 shot stars
+32.6 left
+33 b
+34 shot ready
+35 shot ready2
+35.5 start
+36 shot menu
+36.1 down
+36.2 right
+36.4 a
+38 shot speaker
+38.5 up
+38.6 left
+39 shot receipt
+39.2 left
+39.4 left
+39.6 down
+39.7 down
+39.8 down
+39.9 down
+40 down
+40.2 a
+41 shot names
+42 down
+42.2 a
+43 shot stats
 44 b
+44.5 b
+45 shot neon
 110 shot late
 111 menu
 111.5 shot leave

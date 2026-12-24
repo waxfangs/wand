@@ -1,16 +1,19 @@
-BARCODE VAULT 0.3 (the WAND app)
+BARCODE VAULT 0.4 (the WAND app)
 Scan barcodes and QR codes with a USB scanner, keep them, and hear them.
 
   Copy the Apps folder onto the Brick's SD card, over the old one. What you've scanned stays.
   Scan any time, on any screen.
 
+SCAN          the first page. Scan something and it's saved.
+              A play or stop     X shape the sound, save a WAV     Y star     B the vault
 THE VAULT     up/down choose     left/right tabs     L1/R1 a page
-              A open     Y star     X twice wipe     SELECT bring back the last one wiped
+              A open     Y star     X twice wipe     SELECT bring back the last one wiped     B back to SCAN
               START menu     MENU twice leave
 ONE CODE      A play or stop     X save a WAV     Y star     L1/R1 next one
               up/down pick a knob     left/right turn it
               SELECT show the barcode big, to scan off the screen     B back
 ANYWHERE      L2/R2 volume
+              Scans are silent until you press A. START, "Play each scan by itself" changes that.
 
 THE SOUND IS THE CODE. Black bars push the speaker out, white bars pull it in.
   TONE        goes round the bars fast enough to be a note. Turn the pitch far down and you hear them one by one.

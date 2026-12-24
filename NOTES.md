@@ -17,6 +17,8 @@ WAND (here) is the Barcode Vault on the Brick Pro. GARDEN (to come, in norns/) g
 Tests: `./try` (scanner and files), `./trysound`, `test/rehearsal/go.sh` (the whole app, everything pretended; script.txt is the plot), `./ask` (the real lists).
 
 Proven on the real Brick Pro (0.1): the NetumScan NSL3 is read at once, scans survive a power-off. Specimen's Wi-Fi link to the norns works on real gear.
-Not proven: 0.3's three outputs, dimming, names over the Brick's Wi-Fi, the Eyoyo EYH2 QR scanner.
+Pages: V_SCAN (first) and V_LIST are two homes, B goes between them; X or A leads to V_CARD, B back to the one it came from.
+
+Not proven: the three outputs, dimming, names over the Brick's Wi-Fi, the Eyoyo EYH2 QR scanner.
 
 Decisions: no sigils (too otherworldly), no walks or timing. GARDEN plants in order, without the gaps between scans.

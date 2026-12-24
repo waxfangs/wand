@@ -4,6 +4,7 @@
 #include <SDL.h>
 #include <dirent.h>
 #include <errno.h>
+#include <math.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
@@ -35,7 +36,7 @@ static double now(void) { return (double)SDL_GetPerformanceCounter() / (double)S
 
 enum { SET_SKIN, SET_OUT, SET_DIRECT, SET_VOLUME, SET_HEAR, SET_DIM, SET_MODE, SET_PITCH, SET_WARM, SET_BLUR, SET_SIZE, SETS };
 static const struct { const char *name; int lo, hi, first; } SET[SETS] = {
-    { "skin", 0, SKINS - 1, 0 }, { "output", 0, OUT_COUNT - 1, 0 }, { "direct", 0, 1, 0 }, { "volume", 0, 20, 9 }, { "hear_scans", 0, 1, 1 }, { "dim_after", 0, 4, 2 },
+    { "skin", 0, SKINS - 1, 0 }, { "output", 0, OUT_COUNT - 1, 0 }, { "direct", 0, 1, 0 }, { "volume", 0, 20, 9 }, { "play_scans", 0, 1, 0 }, { "dim_after", 0, 4, 2 },
     { "sound", 0, 1, TONE }, { "pitch", PITCH_MIN, PITCH_MAX, 0 }, { "warmth", 0, KNOB_MAX, 0 }, { "blur", 0, KNOB_MAX, 0 }, { "size", 0, KNOB_MAX, 5 },
 };
 static int set[SETS];
@@ -156,7 +157,7 @@ static void save_wav(const char *code, const Loop *o)
 
 static const int DIM_S[5] = { 0, 30, 60, 120, 300 };
 enum { M_SKIN, M_OUT, M_ROUTE, M_HEAR, M_DIM, M_NAMES, M_STATS, M_PORTS, M_LEAVE, M_COUNT };
-static MenuRow menu[M_COUNT] = { { "Colors", "" }, { "Sound goes to   (A: try it)", "" }, { "Brick sound route   (if it stays silent)", "" }, { "Hear each scan", "" }, { "Dim the screen", "" },
+static MenuRow menu[M_COUNT] = { { "Colors", "" }, { "Sound goes to   (A: try it)", "" }, { "Brick sound route   (if it stays silent)", "" }, { "Play each scan by itself", "" }, { "Dim the screen", "" },
     { "Find names   (needs Wi-Fi)", "" }, { "Collection", "" }, { "What's plugged in", "" }, { "Leave", "" } };
 static void menu_fill(void)
 {
@@ -219,7 +220,7 @@ int main(void)
     ScanInfo was; memset(&was, 0, sizeof(was));
     T = now();
     double since = T, leave_at = -100, wipe_at = -100, looked = T, drawn = -100, again = 0, vol_at = -100, touched = T, changed = 0, hear = -1;
-    int back_to = V_LIST, ready = 0, other = 1, dimmed = 0;     /* ready: loop is the sound of what's on the card screen; other: it's another code's */
+    int back_to = V_LIST, home = V_SCAN, ready = 0, other = 1, dimmed = 0;     /* ready: loop is the sound of what's on the card screen; other: it's another code's */
     float drawn_age = -1;
     v.mode = V_BOOT;
 #define GO(m) do { v.mode = (m); since = T; dirty = 1; } while (0)
@@ -238,13 +239,16 @@ int main(void)
             int number = keep_add(&s);
             nlog(number ? "scan kept" : "scan NOT kept");
             if (number) v.cant = 0; else snprintf(loose, sizeof(loose), "%s", s.code);
-            v.unsaved = !number; v.loose = loose; v.fresh = 1; v.tab = TAB_ALL; v.pos = 0;
+            v.unsaved = !number; v.loose = loose; v.scanned = v.fresh = 1; v.tab = TAB_ALL; v.pos = 0;
+            v.session++;
             sift();
+            if (number && keep_seen(s.code) == 1) v.session_new++;
             wipe_at = -100; v.toast[0] = 0; touched = T;
-            if (play_on() || set[SET_HEAR]) hear = 5;
+            if (set[SET_HEAR]) hear = 5; else { play_stop(); hear = -1; }
             SOUND_OF(s.code);
+            home = V_SCAN;
             if (s.torn) say(1, "some letters were lost, scan it again");
-            GO(V_CARD);
+            GO(V_SCAN);
         }
 
         /* ---- buttons */
@@ -271,7 +275,13 @@ held:;
 
         const Kept *k = chosen();
         const char *code = v.unsaved ? loose : k ? k->code : NULL;
-        if (v.mode == V_BOOT) { if (hit[B_A] || hit[B_B] || T - since > 1.7) GO(V_LIST); }
+        int on_scan = v.mode == V_SCAN && v.scanned;
+        if (v.mode == V_BOOT) { if (hit[B_A] || hit[B_B] || T - since > 1.7) GO(V_SCAN); }
+        else if (v.mode == V_SCAN) {
+            home = V_SCAN;
+            if (hit[B_X] && on_scan && k && !v.unsaved) { v.fresh = 0; GO(V_CARD); }
+            else if (hit[B_B]) { play_stop(); hear = -1; v.scanned = v.unsaved = v.fresh = 0; home = V_LIST; GO(V_LIST); }
+        }
         else if (v.mode == V_LIST) {
             int step = hit[B_DOWN] - hit[B_UP] + 13 * (hit[B_R1] - hit[B_L1]), tab = hit[B_RIGHT] - hit[B_LEFT];
             if (step && v.n) { int p = v.pos + step; p = p < 0 ? 0 : p >= v.n ? v.n - 1 : p; if (p != v.pos) { v.pos = p; since = T; dirty = 1; } wipe_at = -100; }
@@ -285,7 +295,8 @@ held:;
                 } else { wipe_at = T; say(1, "X again to wipe %04d", k->number); toast_until = T + 3; }
                 dirty = 1;
             }
-            if (hit[B_B] && play_on()) play_stop();
+            home = V_LIST;
+            if (hit[B_B]) { home = V_SCAN; v.scanned = 0; GO(V_SCAN); }
         } else if (v.mode == V_CARD) {
             int row = hit[B_DOWN] - hit[B_UP], turn = hit[B_RIGHT] - hit[B_LEFT], next = hit[B_R1] - hit[B_L1], rows = set[SET_MODE] == GRAINS ? 5 : 4;
             if (row) { v.row = (v.row + row + rows) % rows; dirty = 1; }
@@ -298,14 +309,13 @@ held:;
                 int p = v.pos + next; p = p < 0 ? 0 : p >= v.n ? v.n - 1 : p;
                 if (p != v.pos) { v.pos = p; v.fresh = 0; SOUND_OF(chosen()->code); if (play_on()) hear = 0; since = T; dirty = 1; }
             }
-            if (hit[B_A]) { if (play_on() || hear >= 0) { play_stop(); hear = -1; } else if (ready) play_loop(&loop, 0); else hear = 0; dirty = 1; }
             if (hit[B_X] && code) {
                 if (!ready) say(1, "still making it, try again");
                 else { say(0, "saving..."); v.age = (float)(T - since); view_draw(&v, &was, &ports); SDL_UpdateTexture(tex, NULL, screen, SW * 4); SDL_RenderCopy(ren, tex, NULL, &to); SDL_RenderPresent(ren); save_wav(code, &loop); }
                 dirty = 1;
             }
             if (hit[B_SELECT] && k && !v.unsaved) { v.show_qr = 0; GO(V_SHOW); }
-            if (hit[B_B]) { play_stop(); hear = -1; v.unsaved = 0; v.fresh = 0; GO(V_LIST); }
+            if (hit[B_B]) { play_stop(); hear = -1; v.fresh = 0; GO(home); }
         } else if (v.mode == V_SHOW) {
             if (hit[B_LEFT] || hit[B_RIGHT]) { v.show_qr = !v.show_qr; dirty = 1; }
             if (hit[B_B] || hit[B_A] || hit[B_SELECT]) { v.fresh = 0; GO(V_CARD); }
@@ -331,10 +341,14 @@ held:;
                 case M_PORTS: back_to = V_MENU; looked = -100; GO(V_PORTS); break;
                 case M_LEAVE: stop = 1; break;
             }
-            if (hit[B_B] || hit[B_START]) { play_stop(); hear = -1; GO(V_LIST); }
+            if (hit[B_B] || hit[B_START]) { play_stop(); hear = -1; v.fresh = 0; if (v.scanned && k) SOUND_OF(k->code); GO(home); }
         } else if (hit[B_B] || hit[B_A]) GO(back_to);
 
-        if (hit[B_Y] && k && (v.mode == V_LIST || (v.mode == V_CARD && !v.unsaved))) {
+        if (hit[B_A] && (v.mode == V_CARD || on_scan) && since < T) {
+            if (play_on() || hear >= 0) { play_stop(); hear = -1; } else if (ready) play_loop(&loop, 0); else hear = 0;
+            dirty = 1;
+        }
+        if (hit[B_Y] && k && (v.mode == V_LIST || (on_scan && !v.unsaved) || (v.mode == V_CARD && !v.unsaved))) {
             int i = vis[v.pos], on = !k->star;
             if (keep_star(i)) {
                 say(0, on ? "starred" : "star taken off");
@@ -349,7 +363,7 @@ held:;
             else say(i == -2, i == -1 ? "nothing to bring back" : "couldn't bring it back");
             wipe_at = -100; dirty = 1;
         }
-        if (hit[B_START] && (v.mode == V_LIST || v.mode == V_CARD) && !v.unsaved) { play_stop(); hear = -1; GO(V_MENU); v.menu_at = 0; }
+        if (hit[B_START] && since < T && (v.mode == V_LIST || v.mode == V_CARD || v.mode == V_SCAN) && !v.unsaved) { play_stop(); hear = -1; GO(V_MENU); v.menu_at = 0; }
 
         /* ---- what goes on by itself */
         if (made(&loop)) { ready = 1; other = 0; v.loop_no++; dirty = 1; if (hear >= 0) { play_loop(&loop, hear); hear = -1; } }
@@ -380,9 +394,11 @@ held:;
         if (rest != dimmed) { dimmed = rest; light_set(rest ? LIGHT_DIM : LIGHT_ON); }
 
         v.age = (float)(T - since);
-        int moving = drawn_age < VIEW_MOVING && (v.mode == V_BOOT || v.mode == V_LIST || v.mode == V_CARD);
-        int head_moves = playing && v.mode == V_CARD && !other && (loop.cycle < loop.n ? loop.cycle : loop.n) > RATE / 8;
-        if (moving || (head_moves && T - drawn > .035)) dirty = 1;
+        v.t = (float)fmod(T, 3600);
+        int moving = drawn_age < VIEW_MOVING && (v.mode == V_BOOT || v.mode == V_LIST || v.mode == V_SCAN || v.mode == V_CARD);
+        int head_moves = playing && (v.mode == V_CARD || on_scan) && !other;
+        int waiting = v.mode == V_SCAN && !v.scanned && si.found && !dimmed;       /* the beam; after half a minute alone it takes it easy */
+        if (moving || (head_moves && T - drawn > .035) || (waiting && T - drawn > (T - touched < 30 ? .035 : .2))) dirty = 1;
         if (dirty) {                                     /* otherwise nothing is drawn: easy on the battery */
             drawn_age = v.age;
             view_draw(&v, &si, &ports);
