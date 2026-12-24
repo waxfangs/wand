@@ -7,6 +7,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - name: With a pretend scanner
@@ -19,7 +20,8 @@ jobs:
           sudo ./try real
       - name: The whole app, with no screen, scanned into
         run: |
-          sudo apt-get install -y -qq libsdl2-dev python3-evdev >/dev/null
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a timeout 240 apt-get install -y -q --no-install-recommends libsdl2-dev python3-evdev </dev/null | tail -5
           make wand
           mkdir -p /tmp/run && cp wand trimui/controls.cfg /tmp/run && cd /tmp/run
           sudo SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./wand > out.txt 2>&1 &
