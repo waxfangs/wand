@@ -17,7 +17,7 @@
 #include "../names.h"
 #include "../about.h"
 
-static int out;
+static int out, slow;                     /* slow: a key a thousandth of a second, as fast as USB lets a scanner type */
 #define CHECK(x) do { if (!(x)) { printf("FAILED line %d: %s\n", __LINE__, #x); exit(1); } } while (0)
 static void ev(int t, int c, int v) { struct input_event e; memset(&e, 0, sizeof(e)); e.type = t; e.code = c; e.value = v; CHECK(write(out, &e, sizeof(e)) == sizeof(e)); }
 static void tap(int k) { ev(EV_KEY, k, 1); ev(EV_SYN, 0, 0); ev(EV_KEY, k, 0); ev(EV_SYN, 0, 0); }
@@ -32,6 +32,7 @@ static void type(const char *s, int enter)
         CHECK(k);
         if (sh) ev(EV_KEY, KEY_LEFTSHIFT, 1);
         tap(k);
+        if (slow) usleep(1000);
         if (sh) ev(EV_KEY, KEY_LEFTSHIFT, 0);
     }
     if (enter) tap(KEY_ENTER);
@@ -50,7 +51,7 @@ static const char *newest(void) { const Kept *k = keep_get(keep_count() - 1); re
 
 int main(int argc, char **argv)
 {
-    int real = argc > 1 && !strcmp(argv[1], "real");
+    int real = slow = argc > 1 && !strcmp(argv[1], "real");
     static Scan s; ScanInfo i;
     unlink("t-scans.txt"); unlink("t-wiped.txt");
     /* a file from the first version still opens */
